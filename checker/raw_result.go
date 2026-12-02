@@ -32,6 +32,7 @@ type RawResults struct {
 	CIIBestPracticesResults     CIIBestPracticesData
 	CITestResults               CITestData
 	CodeReviewResults           CodeReviewData
+	ContributorAbsFacResults	ContributorAbsFacData
 	ContributorsResults         ContributorsData
 	DangerousWorkflowResults    DangerousWorkflowData
 	DependencyUpdateToolResults DependencyUpdateToolData
@@ -158,6 +159,10 @@ const (
 	LicenseAttributionTypeAPI        LicenseAttributionType = "repositoryAPI"
 	LicenseAttributionTypeHeuristics LicenseAttributionType = "builtinHeuristics"
 )
+
+type ContributorAbsFacData struct {
+	DefaultBranchCommits []clients.Commit
+}
 
 // license details.
 type License struct {
