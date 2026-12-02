@@ -17,6 +17,7 @@ package gitlabrepo
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	gitlab "gitlab.com/gitlab-org/api/client-go"
@@ -58,6 +59,23 @@ func TestParsingEmail(t *testing.T) {
 				t.Errorf("Parser didn't work as expected: %s != %s", tt.expected, result)
 			}
 		})
+	}
+}
+
+func TestZipCommitAuthors(t *testing.T) {
+	t.Parallel()
+	date := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	handler := &commitsHandler{}
+	got := handler.zip([]*gitlab.Commit{
+		{ID: "known", AuthorEmail: "author@example.com", CommitterEmail: "merger@example.com", CommittedDate: &date},
+		{ID: "unknown", AuthorName: "Same name", CommitterEmail: "merger@example.com", CommittedDate: &date},
+	}, graphqlData{})
+	want := []clients.Commit{
+		{SHA: "known", Author: clients.User{Login: "author@example.com"}, CommittedDate: date},
+		{SHA: "unknown", CommittedDate: date},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("commits mismatch (-want +got):\n%s", diff)
 	}
 }
 

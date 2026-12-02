@@ -250,6 +250,53 @@ func TestListCommits(t *testing.T) {
 	}
 }
 
+func TestListCommitsDistinctAuthor(t *testing.T) {
+	t.Parallel()
+	repoPath := createTestRepo(t)
+	r, err := gitV5.PlainOpen(repoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := r.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	date := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	sha, err := w.Commit("Contributed change", &gitV5.CommitOptions{
+		AllowEmptyCommits: true,
+		Author:            &object.Signature{Name: "Author", Email: "contributor@example.com", When: date},
+		Committer:         &object.Signature{Name: "Merger", Email: "merger@example.com", When: date},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := localdir.MakeLocalDirRepo(repoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &Client{}
+	if err := client.InitRepo(repo, clients.HeadSHA, 1); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	got, err := client.ListCommits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []clients.Commit{{
+		SHA: sha.String(), Message: "Contributed change", CommittedDate: date,
+		Author:    clients.User{Login: "contributor@example.com"},
+		Committer: clients.User{Login: "merger@example.com"},
+	}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("commits mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestSearch(t *testing.T) {
 	t.Parallel()
 	testCases := []struct {

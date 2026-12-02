@@ -144,6 +144,49 @@ func Test_listStatuses(t *testing.T) {
 	}
 }
 
+func TestListCommitsAuthorAttribution(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		author *git.GitUserDate
+		want   clients.User
+	}{
+		{name: "missing author"},
+		{name: "missing email", author: &git.GitUserDate{Name: toPtr("Same name")}},
+		{name: "empty email", author: &git.GitUserDate{Email: toPtr("")}},
+		{
+			name: "distinct author", author: &git.GitUserDate{Email: toPtr("author@example.com")},
+			want: clients.User{Login: "author@example.com"},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			date := &azuredevops.Time{Time: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+			handler := &commitsHandler{
+				once: new(sync.Once),
+				commitsRaw: &[]git.GitCommitRef{{
+					CommitId: toPtr("sha"), Comment: toPtr("change"), Author: tt.author,
+					Committer: &git.GitUserDate{Email: toPtr("merger@example.com"), Date: date},
+				}},
+				pullRequestsRaw: &git.GitPullRequestQuery{Results: &[]map[string][]git.GitPullRequest{{}}},
+			}
+			// Seed the API response to test conversion without network requests.
+			handler.once.Do(func() {})
+			got, err := handler.listCommits()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []clients.Commit{{
+				SHA: "sha", Message: "change", CommittedDate: date.Time, Author: tt.want,
+				Committer: clients.User{Login: "merger@example.com"},
+			}}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("commits mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestListCommitsPullRequestDetails(t *testing.T) {
 	t.Parallel()
 	date := &azuredevops.Time{Time: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
