@@ -36,8 +36,18 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 	default:
 		return checker.CreateRuntimeErrorResult(name, sce.WithMessage(sce.ErrScorecardInternal, "invalid probe outcome"))
 	}
-	if f.Outcome == finding.OutcomeNotAvailable && len(f.Values) == 0 {
-		checker.LogFinding(dl, f, checker.DetailDebug)
+	totalValue, hasTotal := f.Values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey]
+	total := 0
+	if hasTotal {
+		var err error
+		total, err = strconv.Atoi(totalValue)
+		if err != nil || total < 0 {
+			return checker.CreateRuntimeErrorResult(name, sce.WithMessage(sce.ErrScorecardInternal, "invalid commit count"))
+		}
+	}
+	if f.Outcome == finding.OutcomeNotAvailable &&
+		(len(f.Values) == 0 || (hasTotal && len(f.Values) == 1 && total == 0)) {
+		checker.LogFinding(dl, f, checker.DetailWarn)
 		return checker.CreateInconclusiveResult(name, f.Message)
 	}
 	lower, upper, valid := contributorAbsenceFactorBounds(f.Values)
@@ -47,19 +57,16 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 	} else if upper == 1 {
 		expectedOutcome = finding.OutcomeFalse
 	}
-	if !valid || f.Outcome != expectedOutcome {
+	if !valid || f.Outcome != expectedOutcome || (hasTotal && (total == 0 || upper > total)) {
 		e := sce.WithMessage(sce.ErrScorecardInternal, "invalid contributor absence factor")
 		return checker.CreateRuntimeErrorResult(name, e)
 	}
-	reason := fmt.Sprintf("contributor absence factor is %d", lower)
-	if lower != upper {
-		reason = fmt.Sprintf("contributor absence factor is between %d and %d", lower, upper)
-	}
+	reason := contributorAbsenceReason(lower, upper, total, hasTotal)
 	score := contributorAbsenceFactorScore(lower)
 	// Scores increase monotonically, so equal endpoint scores cover every
 	// possible factor between the bounds.
 	if score != contributorAbsenceFactorScore(upper) {
-		checker.LogFinding(dl, f, checker.DetailDebug)
+		checker.LogFinding(dl, f, checker.DetailWarn)
 		return checker.CreateInconclusiveResult(name, reason+"; missing author identities could change the score")
 	}
 	level := checker.DetailWarn
@@ -68,6 +75,27 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 	}
 	checker.LogFinding(dl, f, level)
 	return checker.CreateResultWithScore(name, reason, score)
+}
+
+func contributorAbsenceReason(lower, upper, total int, hasTotal bool) string {
+	if !hasTotal {
+		if lower == upper {
+			return fmt.Sprintf("contributor absence factor is %d", lower)
+		}
+		return fmt.Sprintf("contributor absence factor is between %d and %d", lower, upper)
+	}
+	unit := "commits"
+	if total == 1 {
+		unit = "commit"
+	}
+	if lower != upper {
+		return fmt.Sprintf("Between %d and %d contributors account for over 50%% of the last %d %s",
+			lower, upper, total, unit)
+	}
+	if lower == 1 {
+		return fmt.Sprintf("1 contributor is responsible for over 50%% of the last %d %s", total, unit)
+	}
+	return fmt.Sprintf("%d contributors are responsible for over 50%% of the last %d %s", lower, total, unit)
 }
 
 func contributorAbsenceFactorBounds(values map[string]string) (int, int, bool) {

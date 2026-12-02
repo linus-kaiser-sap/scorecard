@@ -28,6 +28,12 @@ implementation: >
   unattributed commit to a separate contributor gives the highest possible factor.
   Reports contributorAbsenceFactor when the bounds agree, and otherwise reports
   contributorAbsenceFactorLowerBound and contributorAbsenceFactorUpperBound.
+  Finding messages list the smallest group of identified contributors whose combined
+  commits exceed 50% of the checked total, ordered by descending count and alphabetically
+  for ties. At most five contributors are named, with a note when only the top five
+  are shown. The message reports combined commits for the shown contributors and the
+  total checked, which is also recorded as totalCommitsChecked in the finding values.
+  Unattributed commits remain in the total and are shown separately; names are never guessed.
   This supports the proposed check scores of 0 for factor 1, 1 for factor 2, 4 for factor 3,
   8 for factor 4, and 10 for factor 5 or greater. The evaluation returns inconclusive
   only when these bounds span different scores, or no commits are available.

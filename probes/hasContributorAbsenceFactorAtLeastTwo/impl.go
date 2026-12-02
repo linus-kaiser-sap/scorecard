@@ -15,10 +15,12 @@
 package hasContributorAbsenceFactorAtLeastTwo
 
 import (
+	"cmp"
 	"embed"
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ossf/scorecard/v5/checker"
 	"github.com/ossf/scorecard/v5/finding"
@@ -31,10 +33,12 @@ import (
 var fs embed.FS
 
 const (
-	Probe         = "hasContributorAbsenceFactorAtLeastTwo"
-	FactorKey     = "contributorAbsenceFactor"
-	LowerBoundKey = "contributorAbsenceFactorLowerBound"
-	UpperBoundKey = "contributorAbsenceFactorUpperBound"
+	Probe                = "hasContributorAbsenceFactorAtLeastTwo"
+	FactorKey            = "contributorAbsenceFactor"
+	LowerBoundKey        = "contributorAbsenceFactorLowerBound"
+	UpperBoundKey        = "contributorAbsenceFactorUpperBound"
+	TotalCommitsKey      = "totalCommitsChecked"
+	maxContributorsShown = 5
 )
 
 func init() {
@@ -48,36 +52,71 @@ func Run(raw *checker.RawResults) ([]finding.Finding, string, error) {
 	r := raw.ContributorAbsFacResults
 	lower, upper := calculateFactorBounds(r.AuthorCommitCounts, r.UnattributedCommits)
 	outcome := finding.OutcomeNotAvailable
-	message := "No attributed commits are available to calculate the contributor absence factor."
-	if lower > 0 {
-		message = fmt.Sprintf("The contributor absence factor is between %d and %d in the collected commits.", lower, upper)
-		if lower == upper {
-			message = fmt.Sprintf("The contributor absence factor is %d in the collected commits.", lower)
-		}
-		if r.UnattributedCommits > 0 {
-			message += fmt.Sprintf(" %d commit(s) have no author identity.", r.UnattributedCommits)
-		}
-		if lower >= 2 {
-			outcome = finding.OutcomeTrue
-		} else if upper == 1 {
-			outcome = finding.OutcomeFalse
-		}
+	if lower >= 2 {
+		outcome = finding.OutcomeTrue
+	} else if upper == 1 {
+		outcome = finding.OutcomeFalse
 	}
+	message, total := contributionSummary(r.AuthorCommitCounts, r.UnattributedCommits)
 	f, err := finding.NewWith(fs, Probe, message, nil, outcome)
 	if err != nil {
 		return nil, Probe, fmt.Errorf("create finding: %w", err)
 	}
+	f = f.WithValue(TotalCommitsKey, strconv.Itoa(total))
 	if lower > 0 {
 		if lower == upper {
 			f = f.WithValue(FactorKey, strconv.Itoa(lower))
 		} else {
-			f = f.WithValues(map[string]string{
-				LowerBoundKey: strconv.Itoa(lower),
-				UpperBoundKey: strconv.Itoa(upper),
-			})
+			f = f.WithValue(LowerBoundKey, strconv.Itoa(lower)).WithValue(UpperBoundKey, strconv.Itoa(upper))
 		}
 	}
 	return []finding.Finding{*f}, Probe, nil
+}
+
+func contributionSummary(authorCommitCounts map[string]int, unattributed int) (string, int) {
+	authors := make([]string, 0, len(authorCommitCounts))
+	total := unattributed
+	for author, count := range authorCommitCounts {
+		authors = append(authors, author)
+		total += count
+	}
+	if total == 0 {
+		return "No commits checked", total
+	}
+	unit := "commits"
+	if total == 1 {
+		unit = "commit"
+	}
+	if len(authors) == 0 {
+		return fmt.Sprintf("No contributors could be identified; %d unattributed %s checked", unattributed, unit), total
+	}
+	slices.SortFunc(authors, func(a, b string) int {
+		if order := cmp.Compare(authorCommitCounts[b], authorCommitCounts[a]); order != 0 {
+			return order
+		}
+		return strings.Compare(a, b)
+	})
+	contributors := make([]string, 0, min(len(authors), maxContributorsShown))
+	covered := 0
+	for _, author := range authors {
+		if covered > total/2 || len(contributors) == maxContributorsShown {
+			break
+		}
+		contributors = append(contributors, fmt.Sprintf("%s (%d)", author, authorCommitCounts[author]))
+		covered += authorCommitCounts[author]
+	}
+	verb := "make up"
+	if len(contributors) == 1 {
+		verb = "makes up"
+	}
+	message := fmt.Sprintf("%s %s %d of %d %s", strings.Join(contributors, ", "), verb, covered, total, unit)
+	if covered <= total/2 && len(contributors) < len(authors) {
+		message += fmt.Sprintf("; only the top %d contributors are shown", maxContributorsShown)
+	}
+	if unattributed > 0 {
+		message += fmt.Sprintf("; unattributed: %d", unattributed)
+	}
+	return message, total
 }
 
 // calculateFactorBounds includes unattributed commits in the total and bounds

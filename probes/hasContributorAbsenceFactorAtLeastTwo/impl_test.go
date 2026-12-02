@@ -116,11 +116,16 @@ func TestRun(t *testing.T) {
 			}
 			test.AssertOutcomes(t, findings, []finding.Outcome{tt.outcome})
 			f := &findings[0]
-			var values map[string]string
+			total := tt.unknown
+			for _, count := range tt.counts {
+				total += count
+			}
+			values := map[string]string{TotalCommitsKey: strconv.Itoa(total)}
 			if tt.factor != "" {
-				values = map[string]string{FactorKey: tt.factor}
+				values[FactorKey] = tt.factor
 			} else if tt.lower != "" {
-				values = map[string]string{LowerBoundKey: tt.lower, UpperBoundKey: tt.upper}
+				values[LowerBoundKey] = tt.lower
+				values[UpperBoundKey] = tt.upper
 			}
 			if diff := cmp.Diff(values, f.Values); diff != "" {
 				t.Errorf("factor values mismatch (-want +got):\n%s", diff)
@@ -203,5 +208,73 @@ func TestRunNilRaw(t *testing.T) {
 	}
 	if findings != nil || name != "" {
 		t.Errorf("Run(nil) returned findings %v and name %q", findings, name)
+	}
+}
+
+func TestRunContributionSummary(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		counts  map[string]int
+		name    string
+		message string
+		unknown int
+	}{
+		{name: "no commits", message: "No commits checked"},
+		{name: "single commit", counts: map[string]int{"alice": 1}, message: "alice (1) makes up 1 of 1 commit"},
+		{
+			name: "most active first", counts: map[string]int{"alice": 1, "bob": 10},
+			message: "bob (10) makes up 10 of 11 commits",
+		},
+		{
+			name: "alphabetical ties", counts: map[string]int{"zoe": 1, "bob": 3, "alice": 3},
+			message: "alice (3), bob (3) make up 6 of 7 commits",
+		},
+		{
+			name: "unattributed included in total", counts: map[string]int{"alice": 9}, unknown: 1,
+			message: "alice (9) makes up 9 of 10 commits; unattributed: 1",
+		},
+		{
+			name: "only unattributed", unknown: 2,
+			message: "No contributors could be identified; 2 unattributed commits checked",
+		},
+		{
+			name: "bot accounts", counts: map[string]int{"alice": 1, "dependabot[bot]": 2},
+			message: "dependabot[bot] (2) makes up 2 of 3 commits",
+		},
+		{
+			name: "email identities", counts: map[string]int{"bob@example.org": 1, "alice@example.org": 2},
+			message: "alice@example.org (2) makes up 2 of 3 commits",
+		},
+		{
+			name: "exactly half requires the next contributor", counts: map[string]int{"alice": 5, "bob": 5},
+			message: "alice (5), bob (5) make up 10 of 10 commits",
+		},
+		{
+			name:    "five contributors reach the majority",
+			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1},
+			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 8 commits",
+		},
+		{
+			name:    "six contributors needed but only five shown",
+			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1},
+			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 10 commits; only the top 5 contributors are shown",
+		},
+		{
+			name: "identified contributors cannot reach the majority", counts: map[string]int{"alice": 1}, unknown: 9,
+			message: "alice (1) makes up 1 of 10 commits; unattributed: 9",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			findings, _, err := Run(&checker.RawResults{ContributorAbsFacResults: checker.ContributorAbsFacData{
+				AuthorCommitCounts: tt.counts, UnattributedCommits: tt.unknown,
+			}})
+			if err != nil || len(findings) != 1 {
+				t.Fatalf("Run returned %v, %v", findings, err)
+			}
+			if findings[0].Message != tt.message {
+				t.Errorf("message = %q, want %q", findings[0].Message, tt.message)
+			}
+		})
 	}
 }

@@ -74,7 +74,7 @@ func TestContributorAbsFacBoundScores(t *testing.T) {
 			}
 			switch tt.score {
 			case checker.InconclusiveResultScore:
-				want.NumberOfDebug = 1
+				want.NumberOfWarn = 1
 				reason += "; missing author identities could change the score"
 			case checker.MaxResultScore:
 				want.NumberOfInfo = 1
@@ -130,7 +130,7 @@ func TestContributorAbsFacUnavailable(t *testing.T) {
 		Message: "Some commits have no author identity.",
 	}
 	got := ContributorAbsFac(checknames.ContributorAbsFac, []finding.Finding{f}, &dl)
-	want := scut.TestReturn{Score: checker.InconclusiveResultScore, NumberOfDebug: 1}
+	want := scut.TestReturn{Score: checker.InconclusiveResultScore, NumberOfWarn: 1}
 	scut.ValidateTestReturn(t, "unavailable", &want, &got, &dl)
 	if got.Reason != f.Message {
 		t.Errorf("reason = %q, want %q", got.Reason, f.Message)
@@ -161,6 +161,34 @@ func TestContributorAbsFacInvalidFindings(t *testing.T) {
 		{name: "contradictory true outcome", findings: []finding.Finding{factorFinding(finding.OutcomeTrue, "1")}},
 		{name: "contradictory false outcome", findings: []finding.Finding{factorFinding(finding.OutcomeFalse, "2")}},
 		{name: "unexpected outcome", findings: []finding.Finding{factorFinding(finding.OutcomeError, "2")}},
+		{name: "non-numeric commit total", findings: []finding.Finding{{
+			Probe: hasContributorAbsenceFactorAtLeastTwo.Probe, Outcome: finding.OutcomeTrue,
+			Values: map[string]string{
+				hasContributorAbsenceFactorAtLeastTwo.FactorKey:       "2",
+				hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey: "two",
+			},
+		}}},
+		{name: "negative commit total", findings: []finding.Finding{{
+			Probe: hasContributorAbsenceFactorAtLeastTwo.Probe, Outcome: finding.OutcomeTrue,
+			Values: map[string]string{
+				hasContributorAbsenceFactorAtLeastTwo.FactorKey:       "2",
+				hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey: "-1",
+			},
+		}}},
+		{name: "zero commit total with a factor", findings: []finding.Finding{{
+			Probe: hasContributorAbsenceFactorAtLeastTwo.Probe, Outcome: finding.OutcomeFalse,
+			Values: map[string]string{
+				hasContributorAbsenceFactorAtLeastTwo.FactorKey:       "1",
+				hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey: "0",
+			},
+		}}},
+		{name: "factor exceeds commit total", findings: []finding.Finding{{
+			Probe: hasContributorAbsenceFactorAtLeastTwo.Probe, Outcome: finding.OutcomeTrue,
+			Values: map[string]string{
+				hasContributorAbsenceFactorAtLeastTwo.FactorKey:       "3",
+				hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey: "2",
+			},
+		}}},
 		{name: "missing upper bound", findings: []finding.Finding{{
 			Probe: hasContributorAbsenceFactorAtLeastTwo.Probe, Outcome: finding.OutcomeTrue,
 			Values: map[string]string{hasContributorAbsenceFactorAtLeastTwo.LowerBoundKey: "5"},

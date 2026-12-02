@@ -16,6 +16,7 @@ package checks
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -168,6 +169,7 @@ func TestContributorAbsFacIncompleteAttribution(t *testing.T) {
 					hasContributorAbsenceFactorAtLeastTwo.UpperBoundKey: tt.upper,
 				}
 			}
+			values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey] = strconv.Itoa(len(commits))
 			if diff := cmp.Diff(values, f.Values); diff != "" {
 				t.Errorf("factor values mismatch (-want +got):\n%s", diff)
 			}
@@ -182,5 +184,81 @@ func TestContributorAbsFacExperimentalGate(t *testing.T) {
 	got := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo, Dlogger: &scut.TestDetailLogger{}})
 	if !errors.Is(got.Error, sce.ErrUnsupportedCheck) || got.Score != checker.InconclusiveResultScore {
 		t.Errorf("experimental gate returned unexpected result: %+v", got)
+	}
+}
+
+//nolint:paralleltest // subtests share the experimental environment
+func TestContributorAbsFacOutput(t *testing.T) {
+	t.Setenv("SCORECARD_EXPERIMENTAL", "1")
+	for _, tt := range []struct {
+		counts  map[string]int
+		name    string
+		message string
+		reason  string
+		unknown int
+		score   int
+	}{
+		{
+			name: "dominant contributor", counts: map[string]int{"alice": 3}, unknown: 1, score: 0,
+			message: "alice (3) makes up 3 of 4 commits; unattributed: 1",
+			reason:  "1 contributor is responsible for over 50% of the last 4 commits",
+		},
+		{
+			name: "equal contributors", counts: map[string]int{"bob": 2, "alice": 2}, score: 1,
+			message: "alice (2), bob (2) make up 4 of 4 commits",
+			reason:  "2 contributors are responsible for over 50% of the last 4 commits",
+		},
+		{
+			name: "ambiguous contributor", counts: map[string]int{"alice": 1}, unknown: 1, score: -1,
+			message: "alice (1) makes up 1 of 2 commits; unattributed: 1",
+			reason: "Between 1 and 2 contributors account for over 50% of the last 2 commits; " +
+				"missing author identities could change the score",
+		},
+		{name: "no commits", score: -1, message: "No commits checked", reason: "No commits checked"},
+		{
+			name: "lodash sample", score: 1,
+			counts: map[string]int{
+				"jonchurch": 11, "UlisesGascon": 7, "falsyvalues": 3, "jdalton": 3, "frontman-git": 2,
+				"JetProc": 1, "mughees-raza": 1, "rajwinder-dev": 1, "zadevhub": 1,
+			},
+			message: "jonchurch (11), UlisesGascon (7) make up 18 of 30 commits",
+			reason:  "2 contributors are responsible for over 50% of the last 30 commits",
+		},
+		{
+			name: "capped at five names", score: 10,
+			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1},
+			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 10 commits; only the top 5 contributors are shown",
+			reason:  "6 contributors are responsible for over 50% of the last 10 commits",
+		},
+		{
+			name: "uncertain factor with a stable score", unknown: 2, score: 10,
+			counts: map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2, "h": 2, "i": 2},
+			message: "a (2), b (2), c (2), d (2), e (2) make up 10 of 20 commits; " +
+				"only the top 5 contributors are shown; unattributed: 2",
+			reason: "Between 5 and 6 contributors account for over 50% of the last 20 commits",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := mockrepo.NewMockRepoClient(gomock.NewController(t))
+			var commits []clients.Commit
+			for author, count := range tt.counts {
+				for range count {
+					commits = append(commits, clients.Commit{Author: clients.User{Login: author}})
+				}
+			}
+			for range tt.unknown {
+				commits = append(commits, clients.Commit{})
+			}
+			repo.EXPECT().ListCommits().Return(commits, nil)
+			got := ContributorAbsFac(&checker.CheckRequest{
+				Ctx: t.Context(), RepoClient: repo, Dlogger: &scut.TestDetailLogger{},
+			})
+			if got.Error != nil || got.Score != tt.score || len(got.Findings) != 1 {
+				t.Fatalf("unexpected result: %+v; want score %d", got, tt.score)
+			}
+			if got.Reason != tt.reason || got.Findings[0].Message != tt.message {
+				t.Errorf("reason = %q, message = %q; want %q, %q", got.Reason, got.Findings[0].Message, tt.reason, tt.message)
+			}
+		})
 	}
 }

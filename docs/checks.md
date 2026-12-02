@@ -287,7 +287,16 @@ Bot accounts count normally.
 For example, nine commits from Alice and one unattributed commit always give
 factor 1 and score 0. A factor range of 5 to 6 gives score 10, while a range
 of 2 to 3 is inconclusive. When the factor itself is uncertain, the finding
-reports lower and upper bounds instead of an exact factor.
+reports lower and upper bounds in its values instead of an exact factor.
+
+The reason states how many contributors account for over 50% of the checked
+commits. Details list the smallest group of identified contributors whose
+combined commits exceed 50%, ordered by descending commit count with alphabetical
+ordering for ties. At most five contributors are named. If more are needed, 
+the details note that only the top five are shown; this display limit does 
+not change the factor or score. Unattributed commits are shown separately 
+and included in the total, without guessing contributor names. Details 
+remain visible for inconclusive results.
 
 GitHub authors are identified by account login; GitLab authors are identified
 by email. Different email addresses can belong to the same person. Squash
