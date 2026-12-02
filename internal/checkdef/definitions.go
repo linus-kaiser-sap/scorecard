@@ -75,6 +75,15 @@ var CodeReview = define(
 	evaluation.CodeReview,
 ).supports(checker.CommitBased)
 
+// ContributorAbsFac is the experimental Contributor-Absence-Factor check.
+var ContributorAbsFac = define(
+	checknames.ContributorAbsFac,
+	raw.ContributorAbsFac,
+	func(r *checker.RawResults, data checker.ContributorAbsFacData) { r.ContributorAbsFacResults = data },
+	probes.ContributorAbsFac,
+	evaluation.ContributorAbsFac,
+).supports(checker.CommitBased).experimental(checknames.ContributorAbsFac)
+
 // Contributors is the Contributors check.
 var Contributors = define(
 	checknames.Contributors,
@@ -280,6 +289,7 @@ var definitions = []*Definition{
 	CIIBestPractices,
 	CITests,
 	CodeReview,
+	ContributorAbsFac,
 	Contributors,
 	DangerousWorkflow,
 	DependencyUpdateTool,

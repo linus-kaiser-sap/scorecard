@@ -256,6 +256,41 @@ puppet](https://en.wikipedia.org/wiki/Sock_puppet_account)" account).
 - Make "code reviews" mandatory in your repository configuration. ([Instructions for GitHub.](https://docs.github.com/en/github/administering-a-repository/about-protected-branches#require-pull-request-reviews-before-merging))
 - Enforce the rule for administrators / code owners as well. ([Instructions for GitHub.](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#do-not-allow-bypassing-the-above-settings))
 
+## Contributor-Absence-Factor 
+
+Risk: `Medium` (reduced ability to address security issues when main contributors are unavailable)
+
+This experimental check measures contribution concentration using commit authors.
+Enable it by setting `SCORECARD_EXPERIMENTAL=1`. It uses the configured
+`--commit-depth` sample, which defaults to 30 commits. It also supports scanning
+a specific commit with `--commit`, but does not run on local directories.
+
+The contributor absence factor is the smallest number of authors responsible
+for more than 50% of the collected commits. Exactly 50% is not sufficient.
+
+| Contributor absence factor | Score |
+| --- | --- |
+| 1 | 0 |
+| 2 | 1 |
+| 3 | 4 |
+| 4 | 8 |
+| 5 or more | 10 |
+
+If no commits are attributed or any collected commits lack an author identity,
+the result is inconclusive. Repository API failures produce a runtime error.
+All identified authors, including bot accounts, count toward the factor.
+
+GitHub authors are identified by account login; GitLab authors are identified
+by email. Different email addresses can belong to the same person. Squash
+merges collapse contributions into one commit. The commit-depth sample may
+cover different time periods in different projects. Commit counts approximate
+activity and do not establish shared review or maintenance responsibility.
+ 
+
+**Remediation steps**
+- Share development and maintenance work with additional contributors through mentoring, documentation, and opportunities to take responsibility for changes.
+- Interpret the score alongside project size, development activity, and release cadence. A mature project with infrequent changes can have a small contributor absence factor without requiring additional development.
+
 ## Contributors 
 
 Risk: `Low` (lower number of trusted code reviewers)
