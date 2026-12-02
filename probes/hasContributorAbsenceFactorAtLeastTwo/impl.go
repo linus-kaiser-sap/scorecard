@@ -31,8 +31,10 @@ import (
 var fs embed.FS
 
 const (
-	Probe     = "hasContributorAbsenceFactorAtLeastTwo"
-	FactorKey = "contributorAbsenceFactor"
+	Probe         = "hasContributorAbsenceFactorAtLeastTwo"
+	FactorKey     = "contributorAbsenceFactor"
+	LowerBoundKey = "contributorAbsenceFactorLowerBound"
+	UpperBoundKey = "contributorAbsenceFactorUpperBound"
 )
 
 func init() {
@@ -44,47 +46,76 @@ func Run(raw *checker.RawResults) ([]finding.Finding, string, error) {
 		return nil, "", fmt.Errorf("%w: raw", uerror.ErrNil)
 	}
 	r := raw.ContributorAbsFacResults
-	factor := 0
+	lower, upper := calculateFactorBounds(r.AuthorCommitCounts, r.UnattributedCommits)
 	outcome := finding.OutcomeNotAvailable
 	message := "No attributed commits are available to calculate the contributor absence factor."
-	if r.UnattributedCommits > 0 {
-		message = "The contributor absence factor is unavailable because some commits have no author identity."
-	} else {
-		factor = calculateFactor(r.AuthorCommitCounts)
-		if factor > 0 {
+	if lower > 0 {
+		message = fmt.Sprintf("The contributor absence factor is between %d and %d in the collected commits.", lower, upper)
+		if lower == upper {
+			message = fmt.Sprintf("The contributor absence factor is %d in the collected commits.", lower)
+		}
+		if r.UnattributedCommits > 0 {
+			message += fmt.Sprintf(" %d commit(s) have no author identity.", r.UnattributedCommits)
+		}
+		if lower >= 2 {
+			outcome = finding.OutcomeTrue
+		} else if upper == 1 {
 			outcome = finding.OutcomeFalse
-			if factor >= 2 {
-				outcome = finding.OutcomeTrue
-			}
-			message = fmt.Sprintf("The contributor absence factor is %d in the collected commits.", factor)
 		}
 	}
 	f, err := finding.NewWith(fs, Probe, message, nil, outcome)
 	if err != nil {
 		return nil, Probe, fmt.Errorf("create finding: %w", err)
 	}
-	if factor > 0 {
-		f = f.WithValue(FactorKey, strconv.Itoa(factor))
+	if lower > 0 {
+		if lower == upper {
+			f = f.WithValue(FactorKey, strconv.Itoa(lower))
+		} else {
+			f = f.WithValues(map[string]string{
+				LowerBoundKey: strconv.Itoa(lower),
+				UpperBoundKey: strconv.Itoa(upper),
+			})
+		}
 	}
 	return []finding.Finding{*f}, Probe, nil
 }
 
-// calculateFactor returns the smallest number of authors whose combined commits
-// account for more than half of the collected contributions.
-func calculateFactor(authorCommitCounts map[string]int) int {
+// calculateFactorBounds includes unattributed commits in the total and bounds
+// the factor across every possible assignment of those commits to authors.
+func calculateFactorBounds(authorCommitCounts map[string]int, unattributed int) (int, int) {
 	counts := make([]int, 0, len(authorCommitCounts))
-	total := 0
+	total := unattributed
 	for _, count := range authorCommitCounts {
 		counts = append(counts, count)
 		total += count
 	}
+	if total == 0 {
+		return 0, 0
+	}
 	slices.Sort(counts)
-	covered := 0
+	// Concentrating all unknown commits in the largest known author minimizes
+	// the factor. If there are no known authors, they can all belong to one.
+	lower, covered := 0, unattributed
 	for i := len(counts) - 1; i >= 0; i-- {
+		lower++
 		covered += counts[i]
 		if covered > total/2 {
-			return len(counts) - i
+			break
 		}
 	}
-	return 0
+	if lower == 0 {
+		lower = 1
+	}
+	// Giving each unknown commit its own author maximizes the factor. These
+	// authors each have one commit, so they follow the known positive counts.
+	upper := 0
+	covered = 0
+	for i := len(counts) - 1; i >= 0; i-- {
+		upper++
+		covered += counts[i]
+		if covered > total/2 {
+			return lower, upper
+		}
+	}
+	return lower, upper + total/2 - covered + 1
 }

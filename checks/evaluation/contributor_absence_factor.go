@@ -32,33 +32,68 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 	}
 	f := &findings[0]
 	switch f.Outcome {
-	case finding.OutcomeNotAvailable:
-		checker.LogFinding(dl, f, checker.DetailDebug)
-		return checker.CreateInconclusiveResult(name, f.Message)
-	case finding.OutcomeTrue, finding.OutcomeFalse:
+	case finding.OutcomeTrue, finding.OutcomeFalse, finding.OutcomeNotAvailable:
 	default:
 		return checker.CreateRuntimeErrorResult(name, sce.WithMessage(sce.ErrScorecardInternal, "invalid probe outcome"))
 	}
-	factor, err := strconv.Atoi(f.Values[hasContributorAbsenceFactorAtLeastTwo.FactorKey])
-	if err != nil || factor < 1 || (f.Outcome == finding.OutcomeTrue) != (factor >= 2) {
+	if f.Outcome == finding.OutcomeNotAvailable && len(f.Values) == 0 {
+		checker.LogFinding(dl, f, checker.DetailDebug)
+		return checker.CreateInconclusiveResult(name, f.Message)
+	}
+	lower, upper, valid := contributorAbsenceFactorBounds(f.Values)
+	expectedOutcome := finding.OutcomeNotAvailable
+	if lower >= 2 {
+		expectedOutcome = finding.OutcomeTrue
+	} else if upper == 1 {
+		expectedOutcome = finding.OutcomeFalse
+	}
+	if !valid || f.Outcome != expectedOutcome {
 		e := sce.WithMessage(sce.ErrScorecardInternal, "invalid contributor absence factor")
 		return checker.CreateRuntimeErrorResult(name, e)
 	}
-	score := checker.MaxResultScore
-	switch factor {
-	case 1:
-		score = 0
-	case 2:
-		score = 1
-	case 3:
-		score = 4
-	case 4:
-		score = 8
+	reason := fmt.Sprintf("contributor absence factor is %d", lower)
+	if lower != upper {
+		reason = fmt.Sprintf("contributor absence factor is between %d and %d", lower, upper)
+	}
+	score := contributorAbsenceFactorScore(lower)
+	// Scores increase monotonically, so equal endpoint scores cover every
+	// possible factor between the bounds.
+	if score != contributorAbsenceFactorScore(upper) {
+		checker.LogFinding(dl, f, checker.DetailDebug)
+		return checker.CreateInconclusiveResult(name, reason+"; missing author identities could change the score")
 	}
 	level := checker.DetailWarn
 	if score == checker.MaxResultScore {
 		level = checker.DetailInfo
 	}
 	checker.LogFinding(dl, f, level)
-	return checker.CreateResultWithScore(name, fmt.Sprintf("contributor absence factor is %d", factor), score)
+	return checker.CreateResultWithScore(name, reason, score)
+}
+
+func contributorAbsenceFactorBounds(values map[string]string) (int, int, bool) {
+	lowerValue, hasLower := values[hasContributorAbsenceFactorAtLeastTwo.LowerBoundKey]
+	upperValue, hasUpper := values[hasContributorAbsenceFactorAtLeastTwo.UpperBoundKey]
+	if value, exact := values[hasContributorAbsenceFactorAtLeastTwo.FactorKey]; exact {
+		factor, err := strconv.Atoi(value)
+		return factor, factor, err == nil && factor >= 1 && !hasLower && !hasUpper
+	}
+	lower, lowerErr := strconv.Atoi(lowerValue)
+	upper, upperErr := strconv.Atoi(upperValue)
+	valid := hasLower && hasUpper && lowerErr == nil && upperErr == nil && lower >= 1 && upper >= lower
+	return lower, upper, valid
+}
+
+func contributorAbsenceFactorScore(factor int) int {
+	switch factor {
+	case 1:
+		return 0
+	case 2:
+		return 1
+	case 3:
+		return 4
+	case 4:
+		return 8
+	default:
+		return checker.MaxResultScore
+	}
 }

@@ -39,9 +39,18 @@ checks:
       | 4 | 8 |
       | 5 or more | 10 |
 
-      If no commits are attributed or any collected commits lack an author identity,
-      the result is inconclusive. Repository API failures produce a runtime error.
-      All identified authors, including bot accounts, count toward the factor.
+      Unattributed commits remain in the total. Assigning them all to the largest
+      known contributor gives the lowest possible factor. With no known authors,
+      all unknown commits may belong to one contributor. Assigning each to a
+      separate contributor gives the highest. If both factors map to the same score, the check
+      returns that score. Otherwise, the result is inconclusive. An empty commit
+      sample also produces an inconclusive result. Repository API failures produce a runtime error.
+      Bot accounts count normally.
+
+      For example, nine commits from Alice and one unattributed commit always give
+      factor 1 and score 0. A factor range of 5 to 6 gives score 10, while a range
+      of 2 to 3 is inconclusive. When the factor itself is uncertain, the finding
+      reports lower and upper bounds instead of an exact factor.
 
       GitHub authors are identified by account login; GitLab authors are identified
       by email. Different email addresses can belong to the same person. Squash

@@ -192,11 +192,12 @@ If the probe finds no binary files, it returns a single OutcomeFalse.
 
 **Motivation**: Concentrated development activity can leave a project unable to address security issues when its main contributors are unavailable.
 
-**Implementation**: Sorts author commit counts in descending order and finds the smallest number of authors responsible for more than 50% of the collected commits. Exactly 50% is not sufficient. Uses the collector's configured commit-depth sample, includes all identified authors, and reports the exact factor as the contributorAbsenceFactor finding value. This supports the proposed check scores of 0 for factor 1, 1 for factor 2, 4 for factor 3, 8 for factor 4, and 10 for factor 5 or greater; scoring belongs to the check evaluation. Squash merges collapse contributions, and different author emails can identify the same person.
+**Implementation**: Sorts author commit counts in descending order and finds the smallest number of authors responsible for more than 50% of the collected commits. Exactly 50% is not sufficient. Uses the collector's configured commit-depth sample, includes all identified authors, and includes unattributed commits in the total. Assigning all unattributed commits to the largest known contributor gives the lowest possible factor; if no authors are known, all unattributed commits can belong to one contributor. Assigning each unattributed commit to a separate contributor gives the highest possible factor. Reports contributorAbsenceFactor when the bounds agree, and otherwise reports contributorAbsenceFactorLowerBound and contributorAbsenceFactorUpperBound. This supports the proposed check scores of 0 for factor 1, 1 for factor 2, 4 for factor 3, 8 for factor 4, and 10 for factor 5 or greater. The evaluation returns inconclusive only when these bounds span different scores, or no commits are available. Squash merges collapse contributions, and different author emails can identify the same person.
 
-**Outcomes**: If the factor is at least two, the probe returns one OutcomeTrue with the exact contributorAbsenceFactor value.
+**Outcomes**: If the lowest possible factor is at least two, the probe returns one OutcomeTrue, even when its bounds span different score tiers.
 If the factor is one, the probe returns one OutcomeFalse with contributorAbsenceFactor set to 1.
-If no attributed commits are available or any commits lack author identities, the probe returns one OutcomeNotAvailable without a factor value.
+If no commits are available, or the possible factors include both one and higher values, the probe returns one OutcomeNotAvailable.
+Findings report contributorAbsenceFactor when the factor is exact, or contributorAbsenceFactorLowerBound and contributorAbsenceFactorUpperBound when it is uncertain.
 
 
 ## hasDangerousWorkflowScriptInjection
