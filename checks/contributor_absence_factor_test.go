@@ -18,6 +18,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/ossf/scorecard/v5/checker"
@@ -84,6 +85,91 @@ func TestContributorAbsFac(t *testing.T) {
 			}
 			if len(raw.ContributorAbsFacResults.DefaultBranchCommits) != len(commits) {
 				t.Error("collected commits were not stored in RawResults")
+			}
+		})
+	}
+}
+
+//nolint:paralleltest // subtests share the experimental environment
+func TestContributorAbsFacIncompleteAttribution(t *testing.T) {
+	t.Setenv("SCORECARD_EXPERIMENTAL", "1")
+	for _, tt := range []struct {
+		counts  map[string]int
+		name    string
+		factor  string
+		lower   string
+		upper   string
+		outcome finding.Outcome
+		unknown int
+		score   int
+	}{
+		{
+			name: "dominant author", counts: map[string]int{"alice": 9}, unknown: 1,
+			factor: "1", outcome: finding.OutcomeFalse, score: 0,
+		},
+		{
+			name: "stable factor two", counts: map[string]int{"a": 4, "b": 3, "c": 3}, unknown: 1,
+			factor: "2", outcome: finding.OutcomeTrue, score: 1,
+		},
+		{
+			name: "stable factor three", counts: map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2}, unknown: 1,
+			factor: "3", outcome: finding.OutcomeTrue, score: 4,
+		},
+		{
+			name: "stable factor four", counts: map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2},
+			unknown: 1, factor: "4", outcome: finding.OutcomeTrue, score: 8,
+		},
+		{
+			name:    "stable factor five",
+			counts:  map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2, "h": 2, "i": 2},
+			unknown: 1, factor: "5", outcome: finding.OutcomeTrue, score: 10,
+		},
+		{
+			name:    "stable top score with an uncertain factor",
+			counts:  map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2, "h": 2, "i": 2},
+			unknown: 2, lower: "5", upper: "6", outcome: finding.OutcomeTrue, score: 10,
+		},
+		{
+			name: "uncertain score with a true probe", counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1},
+			unknown: 1, lower: "2", upper: "3", outcome: finding.OutcomeTrue, score: -1,
+		},
+		{name: "single anonymous commit", unknown: 1, factor: "1", outcome: finding.OutcomeFalse, score: 0},
+		{
+			name: "two anonymous commits", unknown: 2, lower: "1", upper: "2",
+			outcome: finding.OutcomeNotAvailable, score: -1,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := mockrepo.NewMockRepoClient(gomock.NewController(t))
+			var commits []clients.Commit
+			for author, count := range tt.counts {
+				for range count {
+					commits = append(commits, clients.Commit{Author: clients.User{Login: author}})
+				}
+			}
+			for range tt.unknown {
+				commits = append(commits, clients.Commit{})
+			}
+			repo.EXPECT().ListCommits().Return(commits, nil)
+			got := ContributorAbsFac(&checker.CheckRequest{
+				Ctx: t.Context(), RepoClient: repo, Dlogger: &scut.TestDetailLogger{},
+			})
+			if got.Error != nil || got.Score != tt.score || len(got.Findings) != 1 {
+				t.Fatalf("unexpected result: %+v; want score %d", got, tt.score)
+			}
+			f := &got.Findings[0]
+			if f.Outcome != tt.outcome {
+				t.Errorf("outcome = %s, want %s", f.Outcome, tt.outcome)
+			}
+			values := map[string]string{hasContributorAbsenceFactorAtLeastTwo.FactorKey: tt.factor}
+			if tt.factor == "" {
+				values = map[string]string{
+					hasContributorAbsenceFactorAtLeastTwo.LowerBoundKey: tt.lower,
+					hasContributorAbsenceFactorAtLeastTwo.UpperBoundKey: tt.upper,
+				}
+			}
+			if diff := cmp.Diff(values, f.Values); diff != "" {
+				t.Errorf("factor values mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

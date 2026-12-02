@@ -33,6 +33,62 @@ func factorFinding(outcome finding.Outcome, factor string) finding.Finding {
 	}
 }
 
+func boundFinding(outcome finding.Outcome, lower, upper string) finding.Finding {
+	return finding.Finding{
+		Probe:   hasContributorAbsenceFactorAtLeastTwo.Probe,
+		Outcome: outcome,
+		Values: map[string]string{
+			hasContributorAbsenceFactorAtLeastTwo.LowerBoundKey: lower,
+			hasContributorAbsenceFactorAtLeastTwo.UpperBoundKey: upper,
+		},
+	}
+}
+
+func TestContributorAbsFacBoundScores(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		lower   string
+		upper   string
+		outcome finding.Outcome
+		score   int
+	}{
+		{lower: "1", upper: "1", outcome: finding.OutcomeFalse, score: 0},
+		{lower: "2", upper: "2", outcome: finding.OutcomeTrue, score: 1},
+		{lower: "1", upper: "2", outcome: finding.OutcomeNotAvailable, score: -1},
+		{lower: "2", upper: "3", outcome: finding.OutcomeTrue, score: -1},
+		{lower: "3", upper: "4", outcome: finding.OutcomeTrue, score: -1},
+		{lower: "4", upper: "5", outcome: finding.OutcomeTrue, score: -1},
+		{lower: "1", upper: "10", outcome: finding.OutcomeNotAvailable, score: -1},
+		{lower: "5", upper: "6", outcome: finding.OutcomeTrue, score: 10},
+		{lower: "5", upper: "50", outcome: finding.OutcomeTrue, score: 10},
+	} {
+		t.Run(tt.lower+"_to_"+tt.upper, func(t *testing.T) {
+			t.Parallel()
+			dl := scut.TestDetailLogger{}
+			got := ContributorAbsFac(checknames.ContributorAbsFac,
+				[]finding.Finding{boundFinding(tt.outcome, tt.lower, tt.upper)}, &dl)
+			want := scut.TestReturn{Score: tt.score}
+			reason := "contributor absence factor is between " + tt.lower + " and " + tt.upper
+			if tt.lower == tt.upper {
+				reason = "contributor absence factor is " + tt.lower
+			}
+			switch tt.score {
+			case checker.InconclusiveResultScore:
+				want.NumberOfDebug = 1
+				reason += "; missing author identities could change the score"
+			case checker.MaxResultScore:
+				want.NumberOfInfo = 1
+			default:
+				want.NumberOfWarn = 1
+			}
+			scut.ValidateTestReturn(t, tt.lower, &want, &got, &dl)
+			if got.Reason != reason {
+				t.Errorf("reason = %q, want %q", got.Reason, reason)
+			}
+		})
+	}
+}
+
 func TestContributorAbsFacScores(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -105,6 +161,32 @@ func TestContributorAbsFacInvalidFindings(t *testing.T) {
 		{name: "contradictory true outcome", findings: []finding.Finding{factorFinding(finding.OutcomeTrue, "1")}},
 		{name: "contradictory false outcome", findings: []finding.Finding{factorFinding(finding.OutcomeFalse, "2")}},
 		{name: "unexpected outcome", findings: []finding.Finding{factorFinding(finding.OutcomeError, "2")}},
+		{name: "missing upper bound", findings: []finding.Finding{{
+			Probe: hasContributorAbsenceFactorAtLeastTwo.Probe, Outcome: finding.OutcomeTrue,
+			Values: map[string]string{hasContributorAbsenceFactorAtLeastTwo.LowerBoundKey: "5"},
+		}}},
+		{name: "missing lower bound", findings: []finding.Finding{{
+			Probe: hasContributorAbsenceFactorAtLeastTwo.Probe, Outcome: finding.OutcomeTrue,
+			Values: map[string]string{hasContributorAbsenceFactorAtLeastTwo.UpperBoundKey: "6"},
+		}}},
+		{name: "non-numeric lower bound", findings: []finding.Finding{boundFinding(finding.OutcomeTrue, "five", "6")}},
+		{name: "non-numeric upper bound", findings: []finding.Finding{boundFinding(finding.OutcomeTrue, "5", "six")}},
+		{name: "zero lower bound", findings: []finding.Finding{boundFinding(finding.OutcomeNotAvailable, "0", "2")}},
+		{name: "reversed bounds", findings: []finding.Finding{boundFinding(finding.OutcomeTrue, "6", "5")}},
+		{name: "mixed exact factor and bounds", findings: []finding.Finding{{
+			Probe: hasContributorAbsenceFactorAtLeastTwo.Probe, Outcome: finding.OutcomeTrue,
+			Values: map[string]string{
+				hasContributorAbsenceFactorAtLeastTwo.FactorKey:     "5",
+				hasContributorAbsenceFactorAtLeastTwo.LowerBoundKey: "5",
+				hasContributorAbsenceFactorAtLeastTwo.UpperBoundKey: "6",
+			},
+		}}},
+		{name: "contradictory true bounds", findings: []finding.Finding{boundFinding(finding.OutcomeTrue, "1", "2")}},
+		{name: "contradictory false bounds", findings: []finding.Finding{boundFinding(finding.OutcomeFalse, "2", "3")}},
+		{
+			name:     "contradictory unavailable bounds",
+			findings: []finding.Finding{boundFinding(finding.OutcomeNotAvailable, "5", "6")},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
