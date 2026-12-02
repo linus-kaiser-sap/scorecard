@@ -30,6 +30,7 @@ import (
 	"github.com/ossf/scorecard/v5/probes/dismissesStaleReviews"
 	"github.com/ossf/scorecard/v5/probes/fuzzed"
 	"github.com/ossf/scorecard/v5/probes/hasBinaryArtifacts"
+	"github.com/ossf/scorecard/v5/probes/hasContributorAbsenceFactorAtLeastTwo"
 	"github.com/ossf/scorecard/v5/probes/hasDangerousWorkflowScriptInjection"
 	"github.com/ossf/scorecard/v5/probes/hasDangerousWorkflowUntrustedCheckout"
 	"github.com/ossf/scorecard/v5/probes/hasFSFOrOSIApprovedLicense"
@@ -102,6 +103,9 @@ var (
 	}
 	Contributors = []ProbeImpl{
 		contributorsFromOrgOrCompany.Run,
+	}
+	ContributorAbsFac = []ProbeImpl{
+		hasContributorAbsenceFactorAtLeastTwo.Run,
 	}
 	Vulnerabilities = []ProbeImpl{
 		hasOSVVulnerabilities.Run,
@@ -188,6 +192,7 @@ func init() {
 		CIIBestPractices,
 		CITests,
 		CodeReview,
+		ContributorAbsFac,
 		Contributors,
 		DangerousWorkflows,
 		DependencyToolUpdates,

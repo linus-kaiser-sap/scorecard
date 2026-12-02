@@ -184,6 +184,21 @@ If no fuzzing tool is found, or the project uses a tool we don't detect, one fin
 If the probe finds no binary files, it returns a single OutcomeFalse.
 
 
+## hasContributorAbsenceFactorAtLeastTwo
+
+**Lifecycle**: experimental
+
+**Description**: Checks whether the contributor absence factor is at least two.
+
+**Motivation**: Concentrated development activity can leave a project unable to address security issues when its main contributors are unavailable.
+
+**Implementation**: Sorts author commit counts in descending order and finds the smallest number of authors responsible for more than 50% of the collected commits. Exactly 50% is not sufficient. Uses the collector's configured commit-depth sample, includes all identified authors, and reports the exact factor as the contributorAbsenceFactor finding value. This supports the proposed check scores of 0 for factor 1, 1 for factor 2, 4 for factor 3, 8 for factor 4, and 10 for factor 5 or greater; scoring belongs to the check evaluation. Squash merges collapse contributions, and different author emails can identify the same person.
+
+**Outcomes**: If the factor is at least two, the probe returns one OutcomeTrue with the exact contributorAbsenceFactor value.
+If the factor is one, the probe returns one OutcomeFalse with contributorAbsenceFactor set to 1.
+If no attributed commits are available or any commits lack author identities, the probe returns one OutcomeNotAvailable without a factor value.
+
+
 ## hasDangerousWorkflowScriptInjection
 
 **Lifecycle**: stable
