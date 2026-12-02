@@ -32,7 +32,7 @@ type RawResults struct {
 	CIIBestPracticesResults     CIIBestPracticesData
 	CITestResults               CITestData
 	CodeReviewResults           CodeReviewData
-	ContributorAbsFacResults	ContributorAbsFacData
+	ContributorAbsFacResults    ContributorAbsFacData
 	ContributorsResults         ContributorsData
 	DangerousWorkflowResults    DangerousWorkflowData
 	DependencyUpdateToolResults DependencyUpdateToolData
@@ -160,8 +160,15 @@ const (
 	LicenseAttributionTypeHeuristics LicenseAttributionType = "builtinHeuristics"
 )
 
+// ContributorAbsFacData contains author attribution for the collected commits.
+// Commit counts are a proxy for activity: squash merges collapse multiple
+// contributions, and different author emails may belong to the same person.
 type ContributorAbsFacData struct {
+	// AuthorCommitCounts counts commits by author identity.
+	AuthorCommitCounts   map[string]int
 	DefaultBranchCommits []clients.Commit
+	// UnattributedCommits counts commits without an author identity.
+	UnattributedCommits int
 }
 
 // license details.

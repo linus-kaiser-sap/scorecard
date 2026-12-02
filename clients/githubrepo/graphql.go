@@ -299,6 +299,7 @@ func commitsFrom(data *graphqlData, repoOwner, repoName string) ([]clients.Commi
 			CommittedDate: commit.CommittedDate.Time,
 			Message:       string(commit.Message),
 			SHA:           string(commit.Oid),
+			Author:        clients.User{Login: string(commit.Author.User.Login)},
 			Committer: clients.User{
 				Login: committer,
 			},

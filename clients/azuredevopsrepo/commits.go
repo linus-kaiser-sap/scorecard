@@ -172,10 +172,15 @@ func (c *commitsHandler) listCommits() ([]clients.Commit, error) {
 	commits := make([]clients.Commit, len(*c.commitsRaw))
 	for i := range *c.commitsRaw {
 		commit := &(*c.commitsRaw)[i]
+		var author clients.User
+		if commit.Author != nil && commit.Author.Email != nil {
+			author.Login = *commit.Author.Email
+		}
 		commits[i] = clients.Commit{
 			SHA:           *commit.CommitId,
 			Message:       *commit.Comment,
 			CommittedDate: commit.Committer.Date.Time,
+			Author:        author,
 			Committer: clients.User{
 				Login: *commit.Committer.Email,
 			},

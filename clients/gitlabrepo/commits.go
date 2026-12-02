@@ -183,6 +183,7 @@ func (handler *commitsHandler) zip(commitsRaw []*gitlab.Commit, data graphqlData
 				CommittedDate:          *cRaw.CommittedDate,
 				Message:                cRaw.Message,
 				SHA:                    cRaw.ID,
+				Author:                 clients.User{Login: cRaw.AuthorEmail},
 				AssociatedMergeRequest: associatedMr,
 			})
 	}

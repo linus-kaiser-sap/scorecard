@@ -20,16 +20,26 @@ import (
 	"github.com/ossf/scorecard/v5/checker"
 )
 
-//abbreviated contributor-absence-factor
+// ContributorAbsFac collects commit author attribution for Contributor-Absence-Factor.
 func ContributorAbsFac(c *checker.CheckRequest) (checker.ContributorAbsFacData, error) {
 	var result checker.ContributorAbsFacData
 
-	//get all commits
+	// ListCommits returns the history sample configured by the client's commit depth.
 	commits, err := c.RepoClient.ListCommits()
 	if err != nil {
-		return result, fmt.Errorf("%w", err)
+		return result, fmt.Errorf("listing commits: %w", err)
 	}
 	result.DefaultBranchCommits = commits
+	result.AuthorCommitCounts = make(map[string]int)
+	for i := range commits {
+		author := &commits[i].Author
+		if author.Login == "" {
+			// A committer or PR author cannot substitute for a missing commit author.
+			result.UnattributedCommits++
+		} else {
+			result.AuthorCommitCounts[author.Login]++
+		}
+	}
 
 	return result, nil
 }

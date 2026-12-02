@@ -155,6 +155,9 @@ func (c *Client) ListCommits() ([]clients.Commit, error) {
 				SHA:           commit.Hash.String(),
 				Message:       commit.Message,
 				CommittedDate: commit.Committer.When,
+				Author: clients.User{
+					Login: commit.Author.Email,
+				},
 				Committer: clients.User{
 					Login: commit.Committer.Email,
 				},

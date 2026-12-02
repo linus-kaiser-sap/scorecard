@@ -23,4 +23,7 @@ type Commit struct {
 	SHA                    string
 	AssociatedMergeRequest PullRequest
 	Committer              User
+	// Author identifies the commit author by account login, or email when the
+	// repository client cannot resolve an account. An empty login is unknown.
+	Author User
 }
