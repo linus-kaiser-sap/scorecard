@@ -15,8 +15,8 @@
 package githubrepo
 
 import (
-	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -31,24 +31,30 @@ type badGatewayRoundTripper struct {
 
 func TestCommitsFromAuthorAttribution(t *testing.T) {
 	t.Parallel()
-	const response = `{
-		"Repository": {"Object": {"Commit": {"History": {"Nodes": [
-			{"Oid": "direct", "Author": {"User": {"Login": "alice"}},
-			 "Committer": {"User": {"Login": "merger"}}},
-			{"Oid": "squash", "Author": {"User": {"Login": "bob"}},
-			 "Committer": {"Name": "GitHub"}, "Signature": {"IsValid": true, "WasSignedByGitHub": true}},
-			{"Oid": "bot", "Author": {"User": {"Login": "dependabot[bot]"}},
-			 "Committer": {"User": {"Login": "merger"}}},
-			{"Oid": "unknown", "Author": {"User": null},
-			 "Committer": {"User": {"Login": "merger"}}, "AssociatedPullRequests": {"Nodes": [
-				{"Author": {"Login": "pr-author"}, "Repository": {"Name": "repo", "Owner": {"Login": "owner"}}}
-			 ]}}
-		]}}}}
-	}`
 	var data graphqlData
-	if err := json.Unmarshal([]byte(response), &data); err != nil {
-		t.Fatal(err)
-	}
+	history := &data.Repository.Object.Commit.History
+	// Grow the slices without repeating their anonymous GraphQL node types.
+	history.Nodes = slices.Grow(history.Nodes, 4)[:4]
+	nodes := history.Nodes
+	merger, githubName := "merger", "GitHub"
+	nodes[0].Oid = "direct"
+	nodes[0].Author.User.Login = "alice"
+	nodes[0].Committer.User.Login = &merger
+	nodes[1].Oid = "squash"
+	nodes[1].Author.User.Login = "bob"
+	nodes[1].Committer.Name = &githubName
+	nodes[1].Signature.IsValid = true
+	nodes[1].Signature.WasSignedByGitHub = true
+	nodes[2].Oid = "bot"
+	nodes[2].Author.User.Login = "dependabot[bot]"
+	nodes[2].Committer.User.Login = &merger
+	nodes[3].Oid = "unknown"
+	nodes[3].Committer.User.Login = &merger
+	prs := &nodes[3].AssociatedPullRequests
+	prs.Nodes = slices.Grow(prs.Nodes, 1)[:1]
+	prs.Nodes[0].Author.Login = "pr-author"
+	prs.Nodes[0].Repository.Name = "repo"
+	prs.Nodes[0].Repository.Owner.Login = "owner"
 	got, err := commitsFrom(&data, "owner", "repo")
 	if err != nil {
 		t.Fatal(err)
