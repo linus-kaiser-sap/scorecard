@@ -213,7 +213,8 @@ malicious code (either as a malicious contributor or as an attacker who has
 subverted a contributor's account), because a reviewer might detect the
 subversion.
 
-The check determines whether the most recent changes (over the last ~30 commits) have 
+The check determines whether the most recent changes (over the configured
+`--commit-depth` sample, which defaults to 1,000 commits) have
 an approval on GitHub/GitLab
 or if the merger is different from the committer (implicit review). It also
 performs a similar check for reviews using
@@ -262,7 +263,7 @@ Risk: `Medium` (reduced ability to address security issues when main contributor
 
 This experimental check measures contribution concentration using commit authors.
 Enable it by setting `SCORECARD_EXPERIMENTAL=1`. It uses the configured
-`--commit-depth` sample, which defaults to 30 commits. It also supports scanning
+`--commit-depth` sample, which defaults to 1,000 commits. It also supports scanning
 a specific commit with `--commit`, but does not run on local directories.
 
 The contributor absence factor is the smallest number of authors responsible
@@ -292,11 +293,11 @@ reports lower and upper bounds in its values instead of an exact factor.
 The reason states how many contributors account for over 50% of the checked
 commits. Details list the smallest group of identified contributors whose
 combined commits exceed 50%, ordered by descending commit count with alphabetical
-ordering for ties. At most five contributors are named. If more are needed, 
-the details note that only the top five are shown; this display limit does 
-not change the factor or score. Unattributed commits are shown separately 
-and included in the total, without guessing contributor names. Details 
-remain visible for inconclusive results.
+ordering for ties. For example, `jonchurch (11), UlisesGascon (7) make up 18 of 30 commits`.
+At most five contributors are named. If more are needed, the details note that
+only the top five are shown; this display limit does not change the factor or score.
+Unattributed commits are shown separately and included in the total, without
+guessing contributor names. Details remain visible for inconclusive results.
 
 GitHub authors are identified by account login; GitLab authors are identified
 by email. Different email addresses can belong to the same person. Squash

@@ -83,7 +83,7 @@ the collecting check to fail with an error.
 ### Requirement: Commit and Issue Windows
 
 The system SHALL analyze the most recent commits on the default branch,
-30 commits by default, adjustable with the commit-depth option. On GitHub,
+1,000 commits by default, adjustable with the commit-depth option. On GitHub,
 the system SHALL read the 30 most recently updated issues together with the
 last 30 comments on each. Data that depends on merged pull requests
 (Code-Review, CI-Tests, SAST) SHALL be derived from the pull request
@@ -92,7 +92,7 @@ associated with each commit in that window.
 #### Scenario: Default commit window
 
 - **WHEN** a GitHub repository is scanned without a commit-depth option
-- **THEN** commit-based raw data covers the 30 most recent default-branch
+- **THEN** commit-based raw data covers up to the 1,000 most recent default-branch
   commits
 
 #### Scenario: Custom commit window

@@ -81,7 +81,7 @@ func (c *Client) InitRepo(inputRepo clients.Repo, commitSHA string, commitDepth 
 	c.repo = repo
 
 	if commitDepth <= 0 {
-		c.commitDepth = 30 // default
+		c.commitDepth = clients.DefaultCommitDepth
 	} else {
 		c.commitDepth = commitDepth
 	}

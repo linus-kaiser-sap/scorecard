@@ -200,7 +200,7 @@ func (o *Options) AddFlags(cmd *cobra.Command) {
 		&o.CommitDepth,
 		FlagCommitDepth,
 		o.CommitDepth,
-		"number of recent commits to analyze, starting from HEAD",
+		"number of recent commits to analyze, starting from HEAD (zero or less uses 1000)",
 	)
 
 	checkNames := []string{}

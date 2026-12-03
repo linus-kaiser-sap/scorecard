@@ -25,7 +25,7 @@ checks:
 
       This experimental check measures contribution concentration using commit authors.
       Enable it by setting `SCORECARD_EXPERIMENTAL=1`. It uses the configured
-      `--commit-depth` sample, which defaults to 30 commits. It also supports scanning
+      `--commit-depth` sample, which defaults to 1,000 commits. It also supports scanning
       a specific commit with `--commit`, but does not run on local directories.
 
       The contributor absence factor is the smallest number of authors responsible
@@ -370,7 +370,8 @@ checks:
       subverted a contributor's account), because a reviewer might detect the
       subversion.
 
-      The check determines whether the most recent changes (over the last ~30 commits) have 
+      The check determines whether the most recent changes (over the configured
+      `--commit-depth` sample, which defaults to 1,000 commits) have
       an approval on GitHub/GitLab
       or if the merger is different from the committer (implicit review). It also
       performs a similar check for reviews using

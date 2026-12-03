@@ -15,8 +15,13 @@
 package githubrepo
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -27,6 +32,80 @@ import (
 
 type badGatewayRoundTripper struct {
 	requestCounter *int
+}
+
+type historyRoundTripper func(*http.Request) (*http.Response, error)
+
+func (rt historyRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	return rt(r)
+}
+
+func newHistoryRoundTripper(t *testing.T, available int, requests, offset *int) historyRoundTripper {
+	t.Helper()
+	return historyRoundTripper(func(r *http.Request) (*http.Response, error) {
+		var request struct {
+			Variables struct {
+				HistoryCursor    *string `json:"historyCursor"`
+				CommitsToAnalyze int     `json:"commitsToAnalyze"`
+			} `json:"variables"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			return nil, fmt.Errorf("decode request: %w", err)
+		}
+		if got, want := request.Variables.CommitsToAnalyze, min(100, clients.DefaultCommitDepth-*offset); got != want {
+			t.Errorf("page size = %d, want %d", got, want)
+		}
+		if *offset == 0 {
+			if request.Variables.HistoryCursor != nil {
+				t.Error("first request has a cursor")
+			}
+		} else if request.Variables.HistoryCursor == nil || *request.Variables.HistoryCursor != strconv.Itoa(*offset) {
+			t.Errorf("cursor does not match offset %d", *offset)
+		}
+		count := min(request.Variables.CommitsToAnalyze, available-*offset)
+		nodes := make([]string, count)
+		for i := range nodes {
+			nodes[i] = fmt.Sprintf(`{"oid":"commit-%d","author":{"user":{"login":"alice"}}}`, *offset+i)
+		}
+		*offset += count
+		*requests++
+		body := fmt.Sprintf(
+			`{"data":{"repository":{"object":{"history":{"nodes":[%s],"pageInfo":{"endCursor":"%d","hasNextPage":%t}}}}}}`,
+			strings.Join(nodes, ","), *offset, *offset < available)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+}
+
+func TestGetCommitsHistoryWindow(t *testing.T) {
+	t.Parallel()
+	for _, available := range []int{0, 2, 101, 1000, 1005} {
+		t.Run(strconv.Itoa(available), func(t *testing.T) {
+			t.Parallel()
+			requests, offset := 0, 0
+			rt := newHistoryRoundTripper(t, available, &requests, &offset)
+			handler := graphqlHandler{client: githubv4.NewClient(&http.Client{Transport: rt})}
+			handler.init(t.Context(), &Repo{}, clients.DefaultCommitDepth)
+			commits, err := handler.getCommits()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := min(available, clients.DefaultCommitDepth)
+			if len(commits) != want {
+				t.Fatalf("got %d commits, want %d", len(commits), want)
+			}
+			for i := range commits {
+				if commits[i].SHA != fmt.Sprintf("commit-%d", i) || commits[i].Author.Login != "alice" {
+					t.Errorf("unexpected commit at index %d: %+v", i, commits[i])
+				}
+			}
+			if _, err := handler.getCommits(); err != nil {
+				t.Fatal(err)
+			}
+			if expected := max(1, (want+99)/100); requests != expected {
+				t.Errorf("got %d requests including cached read, want %d", requests, expected)
+			}
+		})
+	}
 }
 
 func TestCommitsFromAuthorAttribution(t *testing.T) {

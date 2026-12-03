@@ -121,7 +121,7 @@ func (client *Client) InitRepo(inputRepo clients.Repo, commitSHA string, commitD
 		return sce.WithMessage(sce.ErrRepoUnreachable, err.Error())
 	}
 	if commitDepth <= 0 {
-		commitDepth = 30 // default
+		commitDepth = clients.DefaultCommitDepth
 	}
 	client.commitDepth = commitDepth
 	client.repo = repo

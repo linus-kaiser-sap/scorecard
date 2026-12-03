@@ -35,6 +35,9 @@ var ErrInvalidCommitSHA = errors.New("invalid commit SHA")
 // HeadSHA is default commitSHA value used to denote git HEAD.
 const HeadSHA = "HEAD"
 
+// DefaultCommitDepth is the history sample size used when no positive depth is supplied.
+const DefaultCommitDepth = 1000
+
 // ValidateCommitSHA returns an error wrapping ErrInvalidCommitSHA unless
 // commitSHA is HeadSHA or a full, non-zero SHA-1 hash. Clients that resolve
 // the commit locally need this, since go-git silently maps malformed input to

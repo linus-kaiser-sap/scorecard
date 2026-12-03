@@ -47,7 +47,7 @@ func (handler *commitsHandler) setup() error {
 		var commits []*gitlab.Commit
 		opt := gitlab.ListOptions{
 			Page:    1,
-			PerPage: int64(handler.commitDepth),
+			PerPage: int64(min(handler.commitDepth, 100)),
 		}
 
 		for {

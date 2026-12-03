@@ -206,7 +206,7 @@ request commits in pages of at most 100 and, when the API returns
 #### Scenario: Default depth
 
 - **WHEN** a client is initialized with commit depth 0
-- **THEN** commit listing returns at most 30 commits
+- **THEN** commit listing returns at most 1,000 commits
 
 #### Scenario: Custom depth via the CLI
 

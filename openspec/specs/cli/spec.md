@@ -228,12 +228,12 @@ The system SHALL analyze the commit given by `--commit`, defaulting to
 
 The system SHALL limit commit-history analysis to the number of commits
 given by `--commit-depth`, counting back from the analyzed commit. A value of
-zero or less SHALL use the default depth of 30 commits.
+zero or less SHALL use the default depth of 1,000 commits.
 
 #### Scenario: Default depth
 
 - **WHEN** a user omits `--commit-depth`
-- **THEN** commit-history checks examine up to the 30 most recent commits
+- **THEN** commit-history checks examine up to the 1,000 most recent commits
 
 #### Scenario: Custom depth
 

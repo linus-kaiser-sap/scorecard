@@ -184,7 +184,10 @@ func populateCommits(handler *graphqlHandler, vars map[string]interface{}) ([]cl
 			return nil, fmt.Errorf("failed to populate commits: %w", err)
 		}
 		commits = append(commits, tmp...)
-		commitsLeft -= commitsRequested
+		if !handler.data.Repository.Object.Commit.History.PageInfo.HasNextPage || len(tmp) == 0 {
+			break
+		}
+		commitsLeft -= githubv4.Int(len(tmp))
 		commitsRequested = min(commitsRequested, commitsLeft)
 	}
 	return commits, nil
