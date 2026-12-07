@@ -261,7 +261,7 @@ puppet](https://en.wikipedia.org/wiki/Sock_puppet_account)" account).
 
 Risk: `Medium` (reduced ability to address security issues when main contributors are unavailable)
 
-This experimental check measures contribution concentration using commit authors.
+This experimental check measures contribution concentration using Git author emails.
 Enable it by setting `SCORECARD_EXPERIMENTAL=1`. It uses the configured
 `--commit-depth` sample, which defaults to 1,000 commits. It also supports scanning
 a specific commit with `--commit`, but does not run on local directories.
@@ -277,13 +277,14 @@ for at least 50% of the collected commits. Exactly 50% is sufficient.
 | 4 | 8 |
 | 5 or more | 10 |
 
-Unattributed commits remain in the total and are assumed to belong to one
-person, separate from every identified contributor. This gives the lowest
+Commits without an author email are unattributed. These commits remain in the
+total and are assumed to belong to one person, separate from every identified
+contributor. This gives the lowest
 possible factor under that assumption, and the check returns its score.
 A sample containing only unattributed commits has factor 1 and score 0.
 An empty commit sample produces an inconclusive result.
 Repository API failures produce a runtime error.
-Bot accounts count normally.
+Bot author emails count normally.
 
 For example, four commits from A, two from B, two from C, and two unattributed
 commits give factor 2 and score 1. Three commits from A, one each from B to F,
@@ -294,7 +295,7 @@ reports the factor used for scoring as contributorAbsenceFactor.
 The reason states how many contributors account for at least 50% of the checked
 commits. Details list the smallest group of contributors whose
 combined commits reach at least 50%, ordered by descending commit count with alphabetical
-ordering for ties. For example, `jonchurch (11), UlisesGascon (7) make up 18 of 30 commits`.
+ordering for ties. For example, `alice@example.com (11), bob@example.com (7) make up 18 of 30 commits`.
 Unattributed commits appear as one contributor labeled "total unattributed: N",
 sorted by their combined count and included in the displayed group's commit sum.
 At most five contributors are listed, including the unattributed contributor.
@@ -302,9 +303,11 @@ If more are needed, the details note that
 only the top five are shown; this display limit does not change the factor or score.
 Contributor names are never guessed. Details remain visible for inconclusive results.
 
-GitHub authors are identified by account login; GitLab authors are identified
-by email. Different email addresses can belong to the same person. Squash
-merges collapse contributions into one commit. The commit-depth sample may
+Authors are identified by the email recorded in each Git commit across repository
+clients; a linked hosting account is not required. Different email addresses
+count separately even when they belong to the same person; `.mailmap` aliases
+are not resolved. Squash merges collapse contributions into one commit.
+The commit-depth sample may
 cover different time periods in different projects. Commit counts approximate
 activity and do not establish shared review or maintenance responsibility.
  

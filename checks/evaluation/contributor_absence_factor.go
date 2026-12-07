@@ -26,8 +26,7 @@ import (
 
 // ContributorAbsFac applies the score policy for Contributor-Absence-Factor.
 func ContributorAbsFac(name string, findings []finding.Finding, dl checker.DetailLogger) checker.CheckResult {
-	expectedProbes := []string{hasContributorAbsenceFactorAtLeastTwo.Probe}
-	if !finding.UniqueProbesEqual(findings, expectedProbes) || len(findings) != 1 {
+	if len(findings) != 1 || findings[0].Probe != hasContributorAbsenceFactorAtLeastTwo.Probe {
 		return checker.CreateRuntimeErrorResult(name, sce.WithMessage(sce.ErrScorecardInternal, "invalid probe results"))
 	}
 	f := &findings[0]

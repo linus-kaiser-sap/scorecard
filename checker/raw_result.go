@@ -164,10 +164,10 @@ const (
 // Commit counts are a proxy for activity: squash merges collapse multiple
 // contributions, and different author emails may belong to the same person.
 type ContributorAbsFacData struct {
-	// AuthorCommitCounts counts commits by author identity.
+	// AuthorCommitCounts counts commits by Git author email.
 	AuthorCommitCounts   map[string]int
 	DefaultBranchCommits []clients.Commit
-	// UnattributedCommits counts commits without an author identity.
+	// UnattributedCommits counts commits without an author email.
 	UnattributedCommits int
 }
 

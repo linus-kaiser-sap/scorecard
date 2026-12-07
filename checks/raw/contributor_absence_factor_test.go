@@ -37,6 +37,17 @@ func TestContributorAbsFac(t *testing.T) {
 		{name: "nil commits", counts: map[string]int{}},
 		{name: "empty commits", commits: []clients.Commit{}, counts: map[string]int{}},
 		{
+			name: "Git author emails group repeated commits and keep aliases separate",
+			commits: []clients.Commit{
+				{SHA: "1", Author: clients.User{Login: "alice@example.com"}},
+				{SHA: "2", Author: clients.User{Login: "alice@example.com"}},
+				{SHA: "3", Author: clients.User{Login: "alice@work.example.com"}},
+				{SHA: "4", Committer: clients.User{Login: "merger@example.com"}},
+			},
+			counts:  map[string]int{"alice@example.com": 2, "alice@work.example.com": 1},
+			unknown: 1,
+		},
+		{
 			name: "authors remain separate from committers and PR authors",
 			commits: []clients.Commit{
 				{SHA: "1", Author: clients.User{Login: "alice"}, Committer: clients.User{Login: "merger"}},

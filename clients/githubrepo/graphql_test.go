@@ -44,6 +44,7 @@ func newHistoryRoundTripper(t *testing.T, available int, requests, offset *int) 
 	t.Helper()
 	return historyRoundTripper(func(r *http.Request) (*http.Response, error) {
 		var request struct {
+			Query     string `json:"query"`
 			Variables struct {
 				HistoryCursor    *string `json:"historyCursor"`
 				CommitsToAnalyze int     `json:"commitsToAnalyze"`
@@ -51,6 +52,9 @@ func newHistoryRoundTripper(t *testing.T, available int, requests, offset *int) 
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			return nil, fmt.Errorf("decode request: %w", err)
+		}
+		if !strings.Contains(request.Query, "author{email}") {
+			t.Errorf("query does not request Git author email: %s", request.Query)
 		}
 		if got, want := request.Variables.CommitsToAnalyze, min(100, clients.DefaultCommitDepth-*offset); got != want {
 			t.Errorf("page size = %d, want %d", got, want)
@@ -65,7 +69,8 @@ func newHistoryRoundTripper(t *testing.T, available int, requests, offset *int) 
 		count := min(request.Variables.CommitsToAnalyze, available-*offset)
 		nodes := make([]string, count)
 		for i := range nodes {
-			nodes[i] = fmt.Sprintf(`{"oid":"commit-%d","author":{"user":{"login":"alice"}}}`, *offset+i)
+			// Git author email is available without a linked GitHub user.
+			nodes[i] = fmt.Sprintf(`{"oid":"commit-%d","author":{"email":"alice@example.com"}}`, *offset+i)
 		}
 		*offset += count
 		*requests++
@@ -94,7 +99,7 @@ func TestGetCommitsHistoryWindow(t *testing.T) {
 				t.Fatalf("got %d commits, want %d", len(commits), want)
 			}
 			for i := range commits {
-				if commits[i].SHA != fmt.Sprintf("commit-%d", i) || commits[i].Author.Login != "alice" {
+				if commits[i].SHA != fmt.Sprintf("commit-%d", i) || commits[i].Author.Login != "alice@example.com" {
 					t.Errorf("unexpected commit at index %d: %+v", i, commits[i])
 				}
 			}
@@ -117,15 +122,15 @@ func TestCommitsFromAuthorAttribution(t *testing.T) {
 	nodes := history.Nodes
 	merger, githubName := "merger", "GitHub"
 	nodes[0].Oid = "direct"
-	nodes[0].Author.User.Login = "alice"
+	nodes[0].Author.Email = "alice@example.com"
 	nodes[0].Committer.User.Login = &merger
 	nodes[1].Oid = "squash"
-	nodes[1].Author.User.Login = "bob"
+	nodes[1].Author.Email = "bob@example.com"
 	nodes[1].Committer.Name = &githubName
 	nodes[1].Signature.IsValid = true
 	nodes[1].Signature.WasSignedByGitHub = true
 	nodes[2].Oid = "bot"
-	nodes[2].Author.User.Login = "dependabot[bot]"
+	nodes[2].Author.Email = "49699333+dependabot[bot]@users.noreply.github.com"
 	nodes[2].Committer.User.Login = &merger
 	nodes[3].Oid = "unknown"
 	nodes[3].Committer.User.Login = &merger
@@ -139,9 +144,13 @@ func TestCommitsFromAuthorAttribution(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []clients.Commit{
-		{SHA: "direct", Author: clients.User{Login: "alice"}, Committer: clients.User{Login: "merger"}},
-		{SHA: "squash", Author: clients.User{Login: "bob"}, Committer: clients.User{Login: "github"}},
-		{SHA: "bot", Author: clients.User{Login: "dependabot[bot]"}, Committer: clients.User{Login: "merger"}},
+		{SHA: "direct", Author: clients.User{Login: "alice@example.com"}, Committer: clients.User{Login: "merger"}},
+		{SHA: "squash", Author: clients.User{Login: "bob@example.com"}, Committer: clients.User{Login: "github"}},
+		{
+			SHA:       "bot",
+			Author:    clients.User{Login: "49699333+dependabot[bot]@users.noreply.github.com"},
+			Committer: clients.User{Login: "merger"},
+		},
 		{SHA: "unknown", Committer: clients.User{Login: "merger"}, AssociatedMergeRequest: clients.PullRequest{
 			Author: clients.User{Login: "pr-author"},
 		}},

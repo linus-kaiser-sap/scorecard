@@ -52,9 +52,7 @@ type graphqlData struct {
 						Message       githubv4.String
 						Oid           githubv4.GitObjectID
 						Author        struct {
-							User struct {
-								Login githubv4.String
-							}
+							Email githubv4.String
 						}
 						Committer struct {
 							Name *string
@@ -302,7 +300,7 @@ func commitsFrom(data *graphqlData, repoOwner, repoName string) ([]clients.Commi
 			CommittedDate: commit.CommittedDate.Time,
 			Message:       string(commit.Message),
 			SHA:           string(commit.Oid),
-			Author:        clients.User{Login: string(commit.Author.User.Login)},
+			Author:        clients.User{Login: string(commit.Author.Email)},
 			Committer: clients.User{
 				Login: committer,
 			},

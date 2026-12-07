@@ -20,7 +20,7 @@ import (
 	"github.com/ossf/scorecard/v5/checker"
 )
 
-// ContributorAbsFac collects commit author attribution for Contributor-Absence-Factor.
+// ContributorAbsFac groups commits by Git author email for Contributor-Absence-Factor.
 func ContributorAbsFac(c *checker.CheckRequest) (checker.ContributorAbsFacData, error) {
 	var result checker.ContributorAbsFacData
 
