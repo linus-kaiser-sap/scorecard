@@ -29,7 +29,7 @@ checks:
       a specific commit with `--commit`, but does not run on local directories.
 
       The contributor absence factor is the smallest number of authors responsible
-      for more than 50% of the collected commits. Exactly 50% is not sufficient.
+      for at least 50% of the collected commits. Exactly 50% is sufficient.
 
       | Contributor absence factor | Score |
       | --- | --- |
@@ -39,27 +39,30 @@ checks:
       | 4 | 8 |
       | 5 or more | 10 |
 
-      Unattributed commits remain in the total. Assigning them all to the largest
-      known contributor gives the lowest possible factor. With no known authors,
-      all unknown commits may belong to one contributor. Assigning each to a
-      separate contributor gives the highest. If both factors map to the same score, the check
-      returns that score. Otherwise, the result is inconclusive. An empty commit
-      sample also produces an inconclusive result. Repository API failures produce a runtime error.
+      Unattributed commits remain in the total and are assumed to belong to one
+      person, separate from every identified contributor. This gives the lowest
+      possible factor under that assumption, and the check returns its score.
+      A sample containing only unattributed commits has factor 1 and score 0.
+      An empty commit sample produces an inconclusive result.
+      Repository API failures produce a runtime error.
       Bot accounts count normally.
 
-      For example, nine commits from Alice and one unattributed commit always give
-      factor 1 and score 0. A factor range of 5 to 6 gives score 10, while a range
-      of 2 to 3 is inconclusive. When the factor itself is uncertain, the finding
-      reports lower and upper bounds in its values instead of an exact factor.
+      For example, four commits from A, two from B, two from C, and two unattributed
+      commits give factor 2 and score 1. Three commits from A, one each from B to F,
+      and two unattributed commits also give factor 2 and score 1: A and the assumed
+      unattributed person account for exactly five of ten commits. The finding
+      reports the factor used for scoring as contributorAbsenceFactor.
 
-      The reason states how many contributors account for over 50% of the checked
-      commits. Details list the smallest group of identified contributors whose
-      combined commits exceed 50%, ordered by descending commit count with alphabetical
+      The reason states how many contributors account for at least 50% of the checked
+      commits. Details list the smallest group of contributors whose
+      combined commits reach at least 50%, ordered by descending commit count with alphabetical
       ordering for ties. For example, `jonchurch (11), UlisesGascon (7) make up 18 of 30 commits`.
-      At most five contributors are named. If more are needed, the details note that
+      Unattributed commits appear as one contributor labeled "total unattributed: N",
+      sorted by their combined count and included in the displayed group's commit sum.
+      At most five contributors are listed, including the unattributed contributor.
+      If more are needed, the details note that
       only the top five are shown; this display limit does not change the factor or score.
-      Unattributed commits are shown separately and included in the total, without
-      guessing contributor names. Details remain visible for inconclusive results.
+      Contributor names are never guessed. Details remain visible for inconclusive results.
 
       GitHub authors are identified by account login; GitLab authors are identified
       by email. Different email addresses can belong to the same person. Squash

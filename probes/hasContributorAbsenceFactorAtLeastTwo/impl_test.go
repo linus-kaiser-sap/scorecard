@@ -36,8 +36,6 @@ func TestRun(t *testing.T) {
 		counts  map[string]int
 		name    string
 		factor  string
-		lower   string
-		upper   string
 		outcome finding.Outcome
 		unknown int
 	}{
@@ -49,8 +47,8 @@ func TestRun(t *testing.T) {
 			factor: "1", outcome: finding.OutcomeFalse,
 		},
 		{
-			name: "exactly half requires another author", counts: map[string]int{"alice": 5, "bob": 5},
-			factor: "2", outcome: finding.OutcomeTrue,
+			name: "exactly half is sufficient", counts: map[string]int{"alice": 5, "bob": 5},
+			factor: "1", outcome: finding.OutcomeFalse,
 		},
 		{
 			name: "factor two", counts: map[string]int{"alice": 4, "bob": 3, "charlie": 3},
@@ -61,20 +59,20 @@ func TestRun(t *testing.T) {
 			factor: "2", outcome: finding.OutcomeTrue,
 		},
 		{
-			name: "factor three", counts: map[string]int{"a": 2, "b": 2, "c": 2, "d": 2},
+			name: "factor three", counts: map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2},
 			factor: "3", outcome: finding.OutcomeTrue,
 		},
 		{
-			name: "factor four", counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1},
+			name: "factor four", counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1},
 			factor: "4", outcome: finding.OutcomeTrue,
 		},
 		{
-			name: "factor five", counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1},
+			name: "factor five", counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1},
 			factor: "5", outcome: finding.OutcomeTrue,
 		},
 		{
 			name:   "factor above five is preserved",
-			counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1},
+			counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1, "k": 1},
 			factor: "6", outcome: finding.OutcomeTrue,
 		},
 		{
@@ -86,21 +84,37 @@ func TestRun(t *testing.T) {
 			factor: "1", outcome: finding.OutcomeFalse,
 		},
 		{
-			name: "missing authors can change the boolean", counts: map[string]int{"alice": 1}, unknown: 1,
-			lower: "1", upper: "2", outcome: finding.OutcomeNotAvailable,
+			name: "identified author has exactly half", counts: map[string]int{"alice": 1}, unknown: 1,
+			factor: "1", outcome: finding.OutcomeFalse,
 		},
 		{
-			name:   "missing authors can change the score but not the boolean",
+			name:   "unattributed author remains separate",
 			counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1}, unknown: 1,
-			lower: "2", upper: "3", outcome: finding.OutcomeTrue,
+			factor: "3", outcome: finding.OutcomeTrue,
 		},
 		{
-			name:    "same score tier with different factors",
+			name:    "unattributed tied with known contributors",
 			counts:  map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2, "h": 2, "i": 2},
-			unknown: 2, lower: "5", upper: "6", outcome: finding.OutcomeTrue,
+			unknown: 2, factor: "5", outcome: finding.OutcomeTrue,
+		},
+		{
+			name: "unattributed below the leading author", counts: map[string]int{"a": 4, "b": 2, "c": 2}, unknown: 2,
+			factor: "2", outcome: finding.OutcomeTrue,
+		},
+		{
+			name: "worst case reaches exactly half", counts: map[string]int{"a": 3, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1},
+			unknown: 2, factor: "2", outcome: finding.OutcomeTrue,
+		},
+		{
+			name: "unattributed has exactly half", counts: map[string]int{"a": 1, "b": 1}, unknown: 2,
+			factor: "1", outcome: finding.OutcomeFalse,
+		},
+		{
+			name: "unattributed dominates", counts: map[string]int{"a": 1}, unknown: 9,
+			factor: "1", outcome: finding.OutcomeFalse,
 		},
 		{name: "single missing author", unknown: 1, factor: "1", outcome: finding.OutcomeFalse},
-		{name: "only missing authors", unknown: 2, lower: "1", upper: "2", outcome: finding.OutcomeNotAvailable},
+		{name: "only missing authors", unknown: 2, factor: "1", outcome: finding.OutcomeFalse},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -123,9 +137,6 @@ func TestRun(t *testing.T) {
 			values := map[string]string{TotalCommitsKey: strconv.Itoa(total)}
 			if tt.factor != "" {
 				values[FactorKey] = tt.factor
-			} else if tt.lower != "" {
-				values[LowerBoundKey] = tt.lower
-				values[UpperBoundKey] = tt.upper
 			}
 			if diff := cmp.Diff(values, f.Values); diff != "" {
 				t.Errorf("factor values mismatch (-want +got):\n%s", diff)
@@ -137,9 +148,9 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// Compare the bounds against every assignment of a small number of unknown
+// Compare the worst-case factor against every assignment of a small number of unknown
 // commits, using exhaustive subsets rather than the probe's sorting algorithm.
-func TestFactorBoundsAgainstAssignments(t *testing.T) {
+func TestFactorAgainstAssignments(t *testing.T) {
 	t.Parallel()
 	for _, known := range [][]int{{}, {1}, {2, 1}, {2, 2}, {1, 1, 1}, {3, 2, 1}, {2, 2, 2}} {
 		for unknown := 0; unknown <= 3; unknown++ {
@@ -150,27 +161,26 @@ func TestFactorBoundsAgainstAssignments(t *testing.T) {
 					authors[strconv.Itoa(i)] = count
 				}
 				// At most one new author per unknown commit is needed to enumerate
-				// all assignments, including aliases of known or unknown authors.
+				// all assignments among unknown authors, excluding known authors.
 				counts := append(slices.Clone(known), make([]int, unknown)...)
-				wantLower, wantUpper := len(counts)+1, 0
+				want := len(counts) + 1
 				var assign func(int)
 				assign = func(remaining int) {
 					if remaining == 0 {
 						factor := factorBySubsets(counts)
-						wantLower = min(wantLower, factor)
-						wantUpper = max(wantUpper, factor)
+						want = min(want, factor)
 						return
 					}
-					for i := range counts {
+					for i := len(known); i < len(counts); i++ {
 						counts[i]++
 						assign(remaining - 1)
 						counts[i]--
 					}
 				}
 				assign(unknown)
-				lower, upper := calculateFactorBounds(authors, unknown)
-				if lower != wantLower || upper != wantUpper {
-					t.Errorf("bounds = [%d, %d], want [%d, %d]", lower, upper, wantLower, wantUpper)
+				got := calculateFactor(authors, unknown)
+				if got != want {
+					t.Errorf("factor = %d, want %d", got, want)
 				}
 			})
 		}
@@ -193,7 +203,7 @@ func factorBySubsets(counts []int) int {
 				covered += count
 			}
 		}
-		if covered > total/2 {
+		if covered >= total-total/2 {
 			factor = min(factor, bits.OnesCount(uint(subset)))
 		}
 	}
@@ -220,6 +230,35 @@ func TestRunContributionSummary(t *testing.T) {
 		unknown int
 	}{
 		{name: "no commits", message: "No commits checked"},
+		{
+			name: "unattributed sorted among identified contributors", unknown: 43,
+			counts:  map[string]int{"A": 100, "B": 54, "C": 22, "D": 21, "E": 20, "F": 20, "G": 20, "H": 20, "I": 20, "J": 20, "K": 20, "L": 20},
+			message: "A (100), B (54), total unattributed: 43, C (22) make up 219 of 400 commits",
+		},
+		{
+			name: "unattributed reaches exactly half with the leading author", unknown: 2,
+			counts:  map[string]int{"A": 3, "B": 1, "C": 1, "D": 1, "E": 1, "F": 1},
+			message: "A (3), total unattributed: 2 make up 5 of 10 commits",
+		},
+		{
+			name: "unattributed tie uses alphabetical ordering", unknown: 2,
+			counts:  map[string]int{"zoe": 2, "alice": 2, "bob": 1},
+			message: "alice (2), total unattributed: 2 make up 4 of 7 commits",
+		},
+		{
+			name: "identified author with the unattributed label remains separate", unknown: 2,
+			counts:  map[string]int{"total unattributed": 2, "zoe": 2, "alice": 1},
+			message: "total unattributed (2), total unattributed: 2 make up 4 of 7 commits",
+		},
+		{
+			name: "single unattributed commit", unknown: 1,
+			message: "total unattributed: 1 makes up 1 of 1 commit",
+		},
+		{
+			name: "unattributed counts toward the five contributor limit", unknown: 2,
+			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1, "k": 1},
+			message: "total unattributed: 2, a (1), b (1), c (1), d (1) make up 6 of 13 commits; only the top 5 contributors are shown",
+		},
 		{name: "single commit", counts: map[string]int{"alice": 1}, message: "alice (1) makes up 1 of 1 commit"},
 		{
 			name: "most active first", counts: map[string]int{"alice": 1, "bob": 10},
@@ -231,11 +270,11 @@ func TestRunContributionSummary(t *testing.T) {
 		},
 		{
 			name: "unattributed included in total", counts: map[string]int{"alice": 9}, unknown: 1,
-			message: "alice (9) makes up 9 of 10 commits; unattributed: 1",
+			message: "alice (9) makes up 9 of 10 commits",
 		},
 		{
 			name: "only unattributed", unknown: 2,
-			message: "No contributors could be identified; 2 unattributed commits checked",
+			message: "total unattributed: 2 makes up 2 of 2 commits",
 		},
 		{
 			name: "bot accounts", counts: map[string]int{"alice": 1, "dependabot[bot]": 2},
@@ -246,22 +285,22 @@ func TestRunContributionSummary(t *testing.T) {
 			message: "alice@example.org (2) makes up 2 of 3 commits",
 		},
 		{
-			name: "exactly half requires the next contributor", counts: map[string]int{"alice": 5, "bob": 5},
-			message: "alice (5), bob (5) make up 10 of 10 commits",
+			name: "exactly half needs no further contributor", counts: map[string]int{"alice": 5, "bob": 5},
+			message: "alice (5) makes up 5 of 10 commits",
 		},
 		{
-			name:    "five contributors reach the majority",
+			name:    "four contributors reach exactly half",
 			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1},
-			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 8 commits",
+			message: "a (1), b (1), c (1), d (1) make up 4 of 8 commits",
 		},
 		{
 			name:    "six contributors needed but only five shown",
-			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1},
-			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 10 commits; only the top 5 contributors are shown",
+			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1, "k": 1},
+			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 11 commits; only the top 5 contributors are shown",
 		},
 		{
-			name: "identified contributors cannot reach the majority", counts: map[string]int{"alice": 1}, unknown: 9,
-			message: "alice (1) makes up 1 of 10 commits; unattributed: 9",
+			name: "unattributed contributor dominates", counts: map[string]int{"alice": 1}, unknown: 9,
+			message: "total unattributed: 9 makes up 9 of 10 commits",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

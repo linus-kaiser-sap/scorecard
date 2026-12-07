@@ -50,11 +50,11 @@ func Run(raw *checker.RawResults) ([]finding.Finding, string, error) {
 		return nil, "", fmt.Errorf("%w: raw", uerror.ErrNil)
 	}
 	r := raw.ContributorAbsFacResults
-	lower, upper := calculateFactorBounds(r.AuthorCommitCounts, r.UnattributedCommits)
+	factor := calculateFactor(r.AuthorCommitCounts, r.UnattributedCommits)
 	outcome := finding.OutcomeNotAvailable
-	if lower >= 2 {
+	if factor >= 2 {
 		outcome = finding.OutcomeTrue
-	} else if upper == 1 {
+	} else if factor == 1 {
 		outcome = finding.OutcomeFalse
 	}
 	message, total := contributionSummary(r.AuthorCommitCounts, r.UnattributedCommits)
@@ -63,22 +63,26 @@ func Run(raw *checker.RawResults) ([]finding.Finding, string, error) {
 		return nil, Probe, fmt.Errorf("create finding: %w", err)
 	}
 	f = f.WithValue(TotalCommitsKey, strconv.Itoa(total))
-	if lower > 0 {
-		if lower == upper {
-			f = f.WithValue(FactorKey, strconv.Itoa(lower))
-		} else {
-			f = f.WithValue(LowerBoundKey, strconv.Itoa(lower)).WithValue(UpperBoundKey, strconv.Itoa(upper))
-		}
+	if factor > 0 {
+		f = f.WithValue(FactorKey, strconv.Itoa(factor))
 	}
 	return []finding.Finding{*f}, Probe, nil
 }
 
 func contributionSummary(authorCommitCounts map[string]int, unattributed int) (string, int) {
-	authors := make([]string, 0, len(authorCommitCounts))
+	type contributor struct {
+		name           string
+		count          int
+		isUnattributed bool
+	}
+	authors := make([]contributor, 0, len(authorCommitCounts)+1)
 	total := unattributed
 	for author, count := range authorCommitCounts {
-		authors = append(authors, author)
+		authors = append(authors, contributor{name: author, count: count})
 		total += count
+	}
+	if unattributed > 0 {
+		authors = append(authors, contributor{name: "total unattributed", count: unattributed, isUnattributed: true})
 	}
 	if total == 0 {
 		return "No commits checked", total
@@ -87,74 +91,61 @@ func contributionSummary(authorCommitCounts map[string]int, unattributed int) (s
 	if total == 1 {
 		unit = "commit"
 	}
-	if len(authors) == 0 {
-		return fmt.Sprintf("No contributors could be identified; %d unattributed %s checked", unattributed, unit), total
-	}
-	slices.SortFunc(authors, func(a, b string) int {
-		if order := cmp.Compare(authorCommitCounts[b], authorCommitCounts[a]); order != 0 {
+	// Stable sorting keeps an identified author before the unattributed entry
+	// when both have the same name and count.
+	slices.SortStableFunc(authors, func(a, b contributor) int {
+		if order := cmp.Compare(b.count, a.count); order != 0 {
 			return order
 		}
-		return strings.Compare(a, b)
+		return strings.Compare(a.name, b.name)
 	})
 	contributors := make([]string, 0, min(len(authors), maxContributorsShown))
 	covered := 0
 	for _, author := range authors {
-		if covered > total/2 || len(contributors) == maxContributorsShown {
+		if covered >= total-total/2 || len(contributors) == maxContributorsShown {
 			break
 		}
-		contributors = append(contributors, fmt.Sprintf("%s (%d)", author, authorCommitCounts[author]))
-		covered += authorCommitCounts[author]
+		if author.isUnattributed {
+			contributors = append(contributors, fmt.Sprintf("total unattributed: %d", author.count))
+		} else {
+			contributors = append(contributors, fmt.Sprintf("%s (%d)", author.name, author.count))
+		}
+		covered += author.count
 	}
 	verb := "make up"
 	if len(contributors) == 1 {
 		verb = "makes up"
 	}
 	message := fmt.Sprintf("%s %s %d of %d %s", strings.Join(contributors, ", "), verb, covered, total, unit)
-	if covered <= total/2 && len(contributors) < len(authors) {
+	if covered < total-total/2 && len(contributors) < len(authors) {
 		message += fmt.Sprintf("; only the top %d contributors are shown", maxContributorsShown)
-	}
-	if unattributed > 0 {
-		message += fmt.Sprintf("; unattributed: %d", unattributed)
 	}
 	return message, total
 }
 
-// calculateFactorBounds includes unattributed commits in the total and bounds
-// the factor across every possible assignment of those commits to authors.
-func calculateFactorBounds(authorCommitCounts map[string]int, unattributed int) (int, int) {
-	counts := make([]int, 0, len(authorCommitCounts))
+// calculateFactor treats unattributed commits as one separate author to give
+// the lowest possible factor without assigning them to an identified author.
+func calculateFactor(authorCommitCounts map[string]int, unattributed int) int {
+	counts := make([]int, 0, len(authorCommitCounts)+1)
 	total := unattributed
 	for _, count := range authorCommitCounts {
 		counts = append(counts, count)
 		total += count
 	}
 	if total == 0 {
-		return 0, 0
+		return 0
+	}
+	if unattributed > 0 {
+		counts = append(counts, unattributed)
 	}
 	slices.Sort(counts)
-	// Concentrating all unknown commits in the largest known author minimizes
-	// the factor. If there are no known authors, they can all belong to one.
-	lower, covered := 0, unattributed
+	factor, covered := 0, 0
 	for i := len(counts) - 1; i >= 0; i-- {
-		lower++
+		factor++
 		covered += counts[i]
-		if covered > total/2 {
-			break
+		if covered >= total-total/2 {
+			return factor
 		}
 	}
-	if lower == 0 {
-		lower = 1
-	}
-	// Giving each unknown commit its own author maximizes the factor. These
-	// authors each have one commit, so they follow the known positive counts.
-	upper := 0
-	covered = 0
-	for i := len(counts) - 1; i >= 0; i-- {
-		upper++
-		covered += counts[i]
-		if covered > total/2 {
-			return lower, upper
-		}
-	}
-	return lower, upper + total/2 - covered + 1
+	return factor
 }

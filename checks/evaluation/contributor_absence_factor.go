@@ -89,13 +89,13 @@ func contributorAbsenceReason(lower, upper, total int, hasTotal bool) string {
 		unit = "commit"
 	}
 	if lower != upper {
-		return fmt.Sprintf("Between %d and %d contributors account for over 50%% of the last %d %s",
+		return fmt.Sprintf("Between %d and %d contributors account for at least 50%% of the last %d %s",
 			lower, upper, total, unit)
 	}
 	if lower == 1 {
-		return fmt.Sprintf("1 contributor is responsible for over 50%% of the last %d %s", total, unit)
+		return fmt.Sprintf("1 contributor is responsible for at least 50%% of the last %d %s", total, unit)
 	}
-	return fmt.Sprintf("%d contributors are responsible for over 50%% of the last %d %s", lower, total, unit)
+	return fmt.Sprintf("%d contributors are responsible for at least 50%% of the last %d %s", lower, total, unit)
 }
 
 func contributorAbsenceFactorBounds(values map[string]string) (int, int, bool) {

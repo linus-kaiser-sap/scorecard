@@ -20,29 +20,29 @@ motivation: >
   when its main contributors are unavailable.
 implementation: >
   Sorts author commit counts in descending order and finds the smallest number of authors
-  responsible for more than 50% of the collected commits. Exactly 50% is not sufficient.
+  responsible for at least 50% of the collected commits. Exactly 50% is sufficient.
   Uses the collector's configured commit-depth sample, includes all identified authors,
-  and includes unattributed commits in the total. Assigning all unattributed commits
-  to the largest known contributor gives the lowest possible factor; if no authors
-  are known, all unattributed commits can belong to one contributor. Assigning each
-  unattributed commit to a separate contributor gives the highest possible factor.
-  Reports contributorAbsenceFactor when the bounds agree, and otherwise reports
-  contributorAbsenceFactorLowerBound and contributorAbsenceFactorUpperBound.
-  Finding messages list the smallest group of identified contributors whose combined
-  commits exceed 50% of the checked total, ordered by descending count and alphabetically
-  for ties. At most five contributors are named, with a note when only the top five
+  and includes unattributed commits in the total. All unattributed commits are assumed
+  to belong to one person, separate from every identified contributor. This gives the
+  lowest possible factor under that assumption. A sample containing only unattributed
+  commits has factor 1. Reports the factor used for scoring as contributorAbsenceFactor.
+  Finding messages list the smallest group of contributors whose combined
+  commits reach at least 50% of the checked total, ordered by descending count and alphabetically
+  for ties. Unattributed commits appear as one contributor labeled "total unattributed: N",
+  sorted by their combined count and included in the displayed group's commit sum.
+  At most five contributors are listed, including the unattributed contributor, with a note when only the top five
   are shown. The message reports combined commits for the shown contributors and the
   total checked, which is also recorded as totalCommitsChecked in the finding values.
-  Unattributed commits remain in the total and are shown separately; names are never guessed.
+  Unattributed commits remain in the total; names are never guessed.
   This supports the proposed check scores of 0 for factor 1, 1 for factor 2, 4 for factor 3,
   8 for factor 4, and 10 for factor 5 or greater. The evaluation returns inconclusive
-  only when these bounds span different scores, or no commits are available.
+  when no commits are available.
   Squash merges collapse contributions, and different author emails can identify the same person.
 outcome:
-  - If the lowest possible factor is at least two, the probe returns one OutcomeTrue, even when its bounds span different score tiers.
+  - If the worst-case factor is at least two, the probe returns one OutcomeTrue.
   - If the factor is one, the probe returns one OutcomeFalse with contributorAbsenceFactor set to 1.
-  - If no commits are available, or the possible factors include both one and higher values, the probe returns one OutcomeNotAvailable.
-  - Findings report contributorAbsenceFactor when the factor is exact, or contributorAbsenceFactorLowerBound and contributorAbsenceFactorUpperBound when it is uncertain.
+  - If no commits are available, the probe returns one OutcomeNotAvailable.
+  - Findings report contributorAbsenceFactor for every nonempty commit sample.
 remediation:
   onOutcome: False
   effort: High

@@ -42,14 +42,14 @@ func TestContributorAbsFac(t *testing.T) {
 		score   int
 	}{
 		{name: "single author", authors: []string{"alice"}, factor: "1", score: 0},
-		{name: "factor two", authors: []string{"alice", "bob"}, factor: "2", score: 1},
-		{name: "factor three", authors: []string{"a", "b", "c", "d"}, factor: "3", score: 4},
-		{name: "factor four", authors: []string{"a", "b", "c", "d", "e", "f"}, factor: "4", score: 8},
-		{name: "factor five", authors: []string{"a", "b", "c", "d", "e", "f", "g", "h"}, factor: "5", score: 10},
-		{name: "above five", authors: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}, factor: "6", score: 10},
-		{name: "bot authors count normally", authors: []string{"dependabot[bot]", "alice"}, factor: "2", score: 1},
+		{name: "factor two", authors: []string{"alice", "bob", "charlie"}, factor: "2", score: 1},
+		{name: "factor three", authors: []string{"a", "b", "c", "d", "e"}, factor: "3", score: 4},
+		{name: "factor four", authors: []string{"a", "b", "c", "d", "e", "f", "g"}, factor: "4", score: 8},
+		{name: "factor five", authors: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"}, factor: "5", score: 10},
+		{name: "above five", authors: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}, factor: "6", score: 10},
+		{name: "bot authors count normally", authors: []string{"dependabot[bot]", "alice"}, factor: "1", score: 0},
 		{name: "no commits", score: checker.InconclusiveResultScore},
-		{name: "missing author", authors: []string{"alice", ""}, score: checker.InconclusiveResultScore},
+		{name: "missing author", authors: []string{"alice", ""}, factor: "1", score: 0},
 		{name: "API failure", err: errors.New("history unavailable"), score: checker.InconclusiveResultScore},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -98,8 +98,6 @@ func TestContributorAbsFacIncompleteAttribution(t *testing.T) {
 		counts  map[string]int
 		name    string
 		factor  string
-		lower   string
-		upper   string
 		outcome finding.Outcome
 		unknown int
 		score   int
@@ -126,18 +124,34 @@ func TestContributorAbsFacIncompleteAttribution(t *testing.T) {
 			unknown: 1, factor: "5", outcome: finding.OutcomeTrue, score: 10,
 		},
 		{
-			name:    "stable top score with an uncertain factor",
+			name:    "worst case top score",
 			counts:  map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2, "h": 2, "i": 2},
-			unknown: 2, lower: "5", upper: "6", outcome: finding.OutcomeTrue, score: 10,
+			unknown: 2, factor: "5", outcome: finding.OutcomeTrue, score: 10,
 		},
 		{
-			name: "uncertain score with a true probe", counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1},
-			unknown: 1, lower: "2", upper: "3", outcome: finding.OutcomeTrue, score: -1,
+			name: "unattributed author remains separate", counts: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1},
+			unknown: 1, factor: "3", outcome: finding.OutcomeTrue, score: 4,
+		},
+		{
+			name: "unattributed below the leading author", counts: map[string]int{"a": 4, "b": 2, "c": 2}, unknown: 2,
+			factor: "2", outcome: finding.OutcomeTrue, score: 1,
+		},
+		{
+			name: "worst case reaches exactly half", counts: map[string]int{"a": 3, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1},
+			unknown: 2, factor: "2", outcome: finding.OutcomeTrue, score: 1,
+		},
+		{
+			name: "unattributed has exactly half", counts: map[string]int{"a": 1, "b": 1}, unknown: 2,
+			factor: "1", outcome: finding.OutcomeFalse, score: 0,
+		},
+		{
+			name: "unattributed dominates", counts: map[string]int{"a": 1}, unknown: 9,
+			factor: "1", outcome: finding.OutcomeFalse, score: 0,
 		},
 		{name: "single anonymous commit", unknown: 1, factor: "1", outcome: finding.OutcomeFalse, score: 0},
 		{
-			name: "two anonymous commits", unknown: 2, lower: "1", upper: "2",
-			outcome: finding.OutcomeNotAvailable, score: -1,
+			name: "two anonymous commits", unknown: 2, factor: "1",
+			outcome: finding.OutcomeFalse, score: 0,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -163,12 +177,6 @@ func TestContributorAbsFacIncompleteAttribution(t *testing.T) {
 				t.Errorf("outcome = %s, want %s", f.Outcome, tt.outcome)
 			}
 			values := map[string]string{hasContributorAbsenceFactorAtLeastTwo.FactorKey: tt.factor}
-			if tt.factor == "" {
-				values = map[string]string{
-					hasContributorAbsenceFactorAtLeastTwo.LowerBoundKey: tt.lower,
-					hasContributorAbsenceFactorAtLeastTwo.UpperBoundKey: tt.upper,
-				}
-			}
 			values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey] = strconv.Itoa(len(commits))
 			if diff := cmp.Diff(values, f.Values); diff != "" {
 				t.Errorf("factor values mismatch (-want +got):\n%s", diff)
@@ -200,21 +208,37 @@ func TestContributorAbsFacOutput(t *testing.T) {
 	}{
 		{
 			name: "dominant contributor", counts: map[string]int{"alice": 3}, unknown: 1, score: 0,
-			message: "alice (3) makes up 3 of 4 commits; unattributed: 1",
-			reason:  "1 contributor is responsible for over 50% of the last 4 commits",
+			message: "alice (3) makes up 3 of 4 commits",
+			reason:  "1 contributor is responsible for at least 50% of the last 4 commits",
 		},
 		{
-			name: "equal contributors", counts: map[string]int{"bob": 2, "alice": 2}, score: 1,
-			message: "alice (2), bob (2) make up 4 of 4 commits",
-			reason:  "2 contributors are responsible for over 50% of the last 4 commits",
+			name: "equal contributors", counts: map[string]int{"bob": 2, "alice": 2}, score: 0,
+			message: "alice (2) makes up 2 of 4 commits",
+			reason:  "1 contributor is responsible for at least 50% of the last 4 commits",
 		},
 		{
-			name: "ambiguous contributor", counts: map[string]int{"alice": 1}, unknown: 1, score: -1,
-			message: "alice (1) makes up 1 of 2 commits; unattributed: 1",
-			reason: "Between 1 and 2 contributors account for over 50% of the last 2 commits; " +
-				"missing author identities could change the score",
+			name: "half from an identified contributor", counts: map[string]int{"alice": 1}, unknown: 1, score: 0,
+			message: "alice (1) makes up 1 of 2 commits",
+			reason:  "1 contributor is responsible for at least 50% of the last 2 commits",
 		},
 		{name: "no commits", score: -1, message: "No commits checked", reason: "No commits checked"},
+		{
+			name: "unattributed sorted among identified contributors", unknown: 43, score: 8,
+			counts:  map[string]int{"A": 100, "B": 54, "C": 22, "D": 21, "E": 20, "F": 20, "G": 20, "H": 20, "I": 20, "J": 20, "K": 20, "L": 20},
+			message: "A (100), B (54), total unattributed: 43, C (22) make up 219 of 400 commits",
+			reason:  "4 contributors are responsible for at least 50% of the last 400 commits",
+		},
+		{
+			name: "unattributed reaches exactly half with the leading author", unknown: 2, score: 1,
+			counts:  map[string]int{"A": 3, "B": 1, "C": 1, "D": 1, "E": 1, "F": 1},
+			message: "A (3), total unattributed: 2 make up 5 of 10 commits",
+			reason:  "2 contributors are responsible for at least 50% of the last 10 commits",
+		},
+		{
+			name: "only unattributed", unknown: 2, score: 0,
+			message: "total unattributed: 2 makes up 2 of 2 commits",
+			reason:  "1 contributor is responsible for at least 50% of the last 2 commits",
+		},
 		{
 			name: "lodash sample", score: 1,
 			counts: map[string]int{
@@ -222,20 +246,19 @@ func TestContributorAbsFacOutput(t *testing.T) {
 				"JetProc": 1, "mughees-raza": 1, "rajwinder-dev": 1, "zadevhub": 1,
 			},
 			message: "jonchurch (11), UlisesGascon (7) make up 18 of 30 commits",
-			reason:  "2 contributors are responsible for over 50% of the last 30 commits",
+			reason:  "2 contributors are responsible for at least 50% of the last 30 commits",
 		},
 		{
 			name: "capped at five names", score: 10,
-			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1},
-			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 10 commits; only the top 5 contributors are shown",
-			reason:  "6 contributors are responsible for over 50% of the last 10 commits",
+			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1, "k": 1},
+			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 11 commits; only the top 5 contributors are shown",
+			reason:  "6 contributors are responsible for at least 50% of the last 11 commits",
 		},
 		{
-			name: "uncertain factor with a stable score", unknown: 2, score: 10,
-			counts: map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2, "h": 2, "i": 2},
-			message: "a (2), b (2), c (2), d (2), e (2) make up 10 of 20 commits; " +
-				"only the top 5 contributors are shown; unattributed: 2",
-			reason: "Between 5 and 6 contributors account for over 50% of the last 20 commits",
+			name: "worst case with a top score", unknown: 2, score: 10,
+			counts:  map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2, "h": 2, "i": 2},
+			message: "a (2), b (2), c (2), d (2), e (2) make up 10 of 20 commits",
+			reason:  "5 contributors are responsible for at least 50% of the last 20 commits",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
