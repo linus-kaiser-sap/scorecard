@@ -15,36 +15,47 @@
 package raw
 
 import (
-    "fmt"
+	"fmt"
 
-    "github.com/ossf/scorecard/v5/checker"
-    "github.com/ossf/scorecard/v5/clients"
+	"github.com/ossf/scorecard/v5/checker"
+	"github.com/ossf/scorecard/v5/clients"
+	sce "github.com/ossf/scorecard/v5/errors"
 )
 
-// ContributorAbsFac counts sampled commits by their Git author email.
+// ContributorAbsFac collects historical contribution counts from the hosting API.
 func ContributorAbsFac(c *checker.CheckRequest) (checker.ContributorAbsFacData, error) {
-    var commits []clients.Commit
-    var err error
-    if sampler, supported := c.RepoClient.(clients.ContributorCommitSampler); supported {
-        commits, err = sampler.ListContributorCommits()
-    } else {
-        commits, err = c.RepoClient.ListCommits()
-    }
-    if err != nil {
-        return checker.ContributorAbsFacData{}, fmt.Errorf("sampling Git author emails: %w", err)
-    }
-    result := checker.ContributorAbsFacData{
-        DefaultBranchCommits: commits,
-        AuthorCommitCounts: make(map[string]int),
-        UsesCommitSample: true,
-    }
-    for i := range commits {
-        email := commits[i].Author.Login
-        if email == "" {
-            result.UnattributedCommits++
-        } else {
-            result.AuthorCommitCounts[email]++
-        }
-    }
-    return result, nil
+	counter, supported := c.RepoClient.(clients.ContributorCommitCounter)
+	if !supported {
+		err := fmt.Errorf("historical contributor counts: %w", clients.ErrUnsupportedFeature)
+		return checker.ContributorAbsFacData{}, err
+	}
+	counts, err := counter.ListContributorCommitCounts()
+	if err != nil {
+		return checker.ContributorAbsFacData{}, fmt.Errorf("collecting contributor counts: %w", err)
+	}
+	for _, contributor := range counts {
+		if contributor.Commits < 0 {
+			err := sce.WithMessage(sce.ErrScorecardInternal, "negative contributor commit count")
+			return checker.ContributorAbsFacData{}, err
+		}
+	}
+	result := checker.ContributorAbsFacData{
+		ContributorCommitCounts: counts,
+		AuthorCommitCounts:      make(map[string]int),
+	}
+	for _, contributor := range counts {
+		if contributor.Commits == 0 {
+			continue
+		}
+		identity := contributor.Login
+		if identity == "" {
+			identity = contributor.Email
+		}
+		if identity == "" {
+			result.UnattributedCommits += contributor.Commits
+		} else {
+			result.AuthorCommitCounts[identity] += contributor.Commits
+		}
+	}
+	return result, nil
 }

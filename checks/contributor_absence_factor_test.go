@@ -50,14 +50,14 @@ func TestContributorAbsFac(t *testing.T) {
 		{name: "bot authors count normally", authors: []string{"dependabot[bot]", "alice"}, factor: "1", score: 0},
 		{name: "no commits", score: checker.InconclusiveResultScore},
 		{name: "missing author", authors: []string{"alice", ""}, factor: "1", score: 0},
-		{name: "API failure", err: errors.New("history unavailable"), score: checker.InconclusiveResultScore},
+		{name: "API failure", err: errors.New("contributor counts unavailable"), score: checker.InconclusiveResultScore},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			counts := make([]clients.ContributorCommitCount, 0, len(tt.authors))
 			for _, author := range tt.authors {
 				counts = append(counts, clients.ContributorCommitCount{Login: author, Commits: 1})
 			}
-			repo := &scut.ContributorCommitCounter{Sample: contributorSample(counts), SampleErr: tt.err}
+			repo := &scut.ContributorCommitCounter{Counts: counts, Err: tt.err}
 			raw := checker.RawResults{}
 			req := &checker.CheckRequest{Ctx: t.Context(), RepoClient: repo, RawResults: &raw, Dlogger: &scut.TestDetailLogger{}}
 			got := ContributorAbsFac(req)
@@ -81,8 +81,8 @@ func TestContributorAbsFac(t *testing.T) {
 			if (tt.factor == "") != (f.Outcome == finding.OutcomeNotAvailable) {
 				t.Errorf("outcome = %s for expected factor %q", f.Outcome, tt.factor)
 			}
-			if len(raw.ContributorAbsFacResults.DefaultBranchCommits) != len(tt.authors) {
-				t.Error("sampled commits were not stored in RawResults")
+			if len(raw.ContributorAbsFacResults.ContributorCommitCounts) != len(tt.authors) {
+				t.Error("contributor counts were not stored in RawResults")
 			}
 		})
 	}
@@ -159,7 +159,7 @@ func TestContributorAbsFacIncompleteAttribution(t *testing.T) {
 			if tt.unknown > 0 {
 				counts = append(counts, clients.ContributorCommitCount{Commits: tt.unknown})
 			}
-			repo := &scut.ContributorCommitCounter{Sample: contributorSample(counts)}
+			repo := &scut.ContributorCommitCounter{Counts: counts}
 			got := ContributorAbsFac(&checker.CheckRequest{
 				Ctx: t.Context(), RepoClient: repo, Dlogger: &scut.TestDetailLogger{},
 			})
@@ -172,7 +172,6 @@ func TestContributorAbsFacIncompleteAttribution(t *testing.T) {
 			}
 			values := map[string]string{
 				hasContributorAbsenceFactorAtLeastTwo.FactorKey: tt.factor,
-				hasContributorAbsenceFactorAtLeastTwo.ContributionSourceKey: hasContributorAbsenceFactorAtLeastTwo.CommitSampleSource,
 			}
 			values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey] = strconv.Itoa(tt.unknown + sumContributorCounts(tt.counts))
 			if diff := cmp.Diff(values, f.Values); diff != "" {
@@ -206,35 +205,35 @@ func TestContributorAbsFacOutput(t *testing.T) {
 		{
 			name: "dominant contributor", counts: map[string]int{"alice": 3}, unknown: 1, score: 0,
 			message: "alice (3) makes up 3 of 4 commits",
-			reason:  "1 contributor is responsible for at least 50% of 4 sampled commits",
+			reason:  "1 contributor is responsible for at least 50% of 4 historical commits",
 		},
 		{
 			name: "equal contributors", counts: map[string]int{"bob": 2, "alice": 2}, score: 0,
 			message: "alice (2) makes up 2 of 4 commits",
-			reason:  "1 contributor is responsible for at least 50% of 4 sampled commits",
+			reason:  "1 contributor is responsible for at least 50% of 4 historical commits",
 		},
 		{
 			name: "half from an identified contributor", counts: map[string]int{"alice": 1}, unknown: 1, score: 0,
 			message: "alice (1) makes up 1 of 2 commits",
-			reason:  "1 contributor is responsible for at least 50% of 2 sampled commits",
+			reason:  "1 contributor is responsible for at least 50% of 2 historical commits",
 		},
 		{name: "no commits", score: -1, message: "No commits checked", reason: "No commits checked"},
 		{
 			name: "unattributed sorted among identified contributors", unknown: 43, score: 8,
 			counts:  map[string]int{"A": 100, "B": 54, "C": 22, "D": 21, "E": 20, "F": 20, "G": 20, "H": 20, "I": 20, "J": 20, "K": 20, "L": 20},
 			message: "A (100), B (54), total unattributed: 43, C (22) make up 219 of 400 commits",
-			reason:  "4 contributors are responsible for at least 50% of 400 sampled commits",
+			reason:  "4 contributors are responsible for at least 50% of 400 historical commits",
 		},
 		{
 			name: "unattributed reaches exactly half with the leading author", unknown: 2, score: 1,
 			counts:  map[string]int{"A": 3, "B": 1, "C": 1, "D": 1, "E": 1, "F": 1},
 			message: "A (3), total unattributed: 2 make up 5 of 10 commits",
-			reason:  "2 contributors are responsible for at least 50% of 10 sampled commits",
+			reason:  "2 contributors are responsible for at least 50% of 10 historical commits",
 		},
 		{
 			name: "only unattributed", unknown: 2, score: 0,
 			message: "total unattributed: 2 makes up 2 of 2 commits",
-			reason:  "1 contributor is responsible for at least 50% of 2 sampled commits",
+			reason:  "1 contributor is responsible for at least 50% of 2 historical commits",
 		},
 		{
 			name: "lodash sample", score: 1,
@@ -243,19 +242,19 @@ func TestContributorAbsFacOutput(t *testing.T) {
 				"JetProc": 1, "mughees-raza": 1, "rajwinder-dev": 1, "zadevhub": 1,
 			},
 			message: "jonchurch (11), UlisesGascon (7) make up 18 of 30 commits",
-			reason:  "2 contributors are responsible for at least 50% of 30 sampled commits",
+			reason:  "2 contributors are responsible for at least 50% of 30 historical commits",
 		},
 		{
 			name: "capped at five names", score: 10,
 			counts:  map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1, "j": 1, "k": 1},
 			message: "a (1), b (1), c (1), d (1), e (1) make up 5 of 11 commits; only the top 5 contributors are shown",
-			reason:  "6 contributors are responsible for at least 50% of 11 sampled commits",
+			reason:  "6 contributors are responsible for at least 50% of 11 historical commits",
 		},
 		{
 			name: "worst case with a top score", unknown: 2, score: 10,
 			counts:  map[string]int{"a": 2, "b": 2, "c": 2, "d": 2, "e": 2, "f": 2, "g": 2, "h": 2, "i": 2},
 			message: "a (2), b (2), c (2), d (2), e (2) make up 10 of 20 commits",
-			reason:  "5 contributors are responsible for at least 50% of 20 sampled commits",
+			reason:  "5 contributors are responsible for at least 50% of 20 historical commits",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -266,16 +265,15 @@ func TestContributorAbsFacOutput(t *testing.T) {
 			if tt.unknown > 0 {
 				counts = append(counts, clients.ContributorCommitCount{Commits: tt.unknown})
 			}
-			repo := &scut.ContributorCommitCounter{Sample: contributorSample(counts)}
+			repo := &scut.ContributorCommitCounter{Counts: counts}
 			got := ContributorAbsFac(&checker.CheckRequest{
 				Ctx: t.Context(), RepoClient: repo, Dlogger: &scut.TestDetailLogger{},
 			})
 			if got.Error != nil || got.Score != tt.score || len(got.Findings) != 1 {
 				t.Fatalf("unexpected result: %+v; want score %d", got, tt.score)
 			}
-			message := "Using a --commit-depth sample. " + tt.message
+			message := tt.message
 			reason := tt.reason
-			if tt.score == checker.InconclusiveResultScore { reason = message }
 			if got.Reason != reason || got.Findings[0].Message != message {
 				t.Errorf("reason = %q, message = %q; want %q, %q", got.Reason, got.Findings[0].Message, reason, message)
 			}
@@ -289,14 +287,4 @@ func sumContributorCounts(counts map[string]int) int {
 		total += count
 	}
 	return total
-}
-
-func contributorSample(counts []clients.ContributorCommitCount) []clients.Commit {
-    var commits []clients.Commit
-    for _, contributor := range counts {
-        for range contributor.Commits {
-            commits = append(commits, clients.Commit{Author: clients.User{Login: contributor.Login}})
-        }
-    }
-    return commits
 }

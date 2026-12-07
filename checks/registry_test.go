@@ -50,7 +50,7 @@ var wantRegistry = map[string]registeredCheck{
 	"CI-Tests":                   {Fn: "CITests", RequestTypes: commitBased},
 	"CII-Best-Practices":         {Fn: "CIIBestPractices"},
 	"Code-Review":                {Fn: "CodeReview", RequestTypes: commitBased},
-	"Contributor-Absence-Factor": {Fn: "ContributorAbsFac", RequestTypes: commitBased},
+	"Contributor-Absence-Factor": {Fn: "ContributorAbsFac"},
 	"Contributors":               {Fn: "Contributors"},
 	"Dangerous-Workflow":         {Fn: "DangerousWorkflow", RequestTypes: commitAndFileBased},
 	"Dependency-Update-Tool":     {Fn: "DependencyUpdateTool", RequestTypes: fileBased},

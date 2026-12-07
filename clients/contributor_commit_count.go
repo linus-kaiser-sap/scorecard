@@ -14,12 +14,6 @@
 
 package clients
 
-import "errors"
-
-// ErrContributorCountsTooLarge means the host refuses to list aggregate counts
-// because the repository history or contributor list exceeds its size limit.
-var ErrContributorCountsTooLarge = errors.New("contributor counts exceed the hosting API size limit")
-
 // ContributorCommitCount is a host's aggregate commit count for one contributor.
 // Login identifies a linked hosting account; Email identifies an unlinked author.
 // These counts cover repository history rather than a configured commit sample.
@@ -32,9 +26,4 @@ type ContributorCommitCount struct {
 // ContributorCommitCounter is implemented by clients with historical contributor counts.
 type ContributorCommitCounter interface {
 	ListContributorCommitCounts() ([]ContributorCommitCount, error)
-}
-
-// ContributorCommitSampler provides a bounded sample with Git author emails.
-type ContributorCommitSampler interface {
-	ListContributorCommits() ([]Commit, error)
 }

@@ -270,14 +270,9 @@ separate commit total displayed on the repository page.
 When run alone, the check and its probe use APIs for revision metadata and
 annotations without fetching commit history or downloading a checkout.
 This check supports GitHub at HEAD only and does not support a selected
-`--commit` or local directories. Normally it does not use `--commit-depth`.
-GitHub refuses the contributor endpoint for some large repositories, including
-Linux. On that specific API size-limit error, the check falls back to a bounded
-commit sample controlled by `--commit-depth` (default: 1,000). This fallback
-requests only revisions and Git author emails, without a checkout or PR lookups.
-The reason and details explicitly identify the sample, and the finding records
-`contributionSource: commit-sample`. The sampled score measures recent activity
-rather than historical concentration. Other API failures remain runtime errors.
+`--commit` or local directories. It does not use `--commit-depth`.
+API failures, including GitHub's size-limit response for large repositories
+such as Linux, produce runtime errors.
 
 The contributor absence factor is the smallest number of authors responsible
 for at least 50% of the historical commits reported by the API. Exactly 50% is sufficient.

@@ -15,89 +15,98 @@
 package raw
 
 import (
-    "errors"
-    "testing"
+	"errors"
+	"testing"
 
-    "github.com/google/go-cmp/cmp"
-    "go.uber.org/mock/gomock"
+	"github.com/google/go-cmp/cmp"
+	"go.uber.org/mock/gomock"
 
-    "github.com/ossf/scorecard/v5/checker"
-    "github.com/ossf/scorecard/v5/clients"
-    mockrepo "github.com/ossf/scorecard/v5/clients/mockclients"
-    scut "github.com/ossf/scorecard/v5/utests"
+	"github.com/ossf/scorecard/v5/checker"
+	"github.com/ossf/scorecard/v5/clients"
+	mockrepo "github.com/ossf/scorecard/v5/clients/mockclients"
+	scut "github.com/ossf/scorecard/v5/utests"
 )
 
 func TestContributorAbsFac(t *testing.T) {
-    t.Parallel()
-    for _, tt := range []struct {
-        counts map[string]int
-        name string
-        commits []clients.Commit
-        unknown int
-    }{
-        {name: "nil sample", counts: map[string]int{}},
-        {name: "empty sample", commits: []clients.Commit{}, counts: map[string]int{}},
-        {
-            name: "Git author emails group repeated commits and keep aliases separate",
-            commits: []clients.Commit{
-                {Author: clients.User{Login: "alice@example.com"}},
-                {Author: clients.User{Login: "alice@example.com"}},
-                {Author: clients.User{Login: "alice@work.example.com"}},
-                {Author: clients.User{Login: "bot@example.com", IsBot: true}},
-                {Committer: clients.User{Login: "merger"}},
-            },
-            counts: map[string]int{"alice@example.com": 2, "alice@work.example.com": 1, "bot@example.com": 1},
-            unknown: 1,
-        },
-    } {
-        t.Run(tt.name, func(t *testing.T) {
-            t.Parallel()
-            repo := &scut.ContributorCommitCounter{
-                Sample: tt.commits,
-                Err: errors.New("aggregate accounts must not be requested"),
-                Counts: []clients.ContributorCommitCount{{Login: "account", Commits: 9999}},
-            }
-            got, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
-            if err != nil { t.Fatal(err) }
-            want := checker.ContributorAbsFacData{
-                DefaultBranchCommits: tt.commits,
-                AuthorCommitCounts: tt.counts, UnattributedCommits: tt.unknown, UsesCommitSample: true,
-            }
-            if diff := cmp.Diff(want, got); diff != "" {
-                t.Errorf("email attribution mismatch (-want +got):\n%s", diff)
-            }
-        })
-    }
+	t.Parallel()
+	for _, tt := range []struct {
+		counts       map[string]int
+		name         string
+		contributors []clients.ContributorCommitCount
+		unknown      int
+	}{
+		{name: "nil counts", counts: map[string]int{}},
+		{name: "empty counts", contributors: []clients.ContributorCommitCount{}, counts: map[string]int{}},
+		{
+			name: "linked and unlinked authors count with their aggregate totals",
+			contributors: []clients.ContributorCommitCount{
+				{Login: "alice", Email: "alice@example.com", Commits: 200},
+				{Email: "unlinked@example.com", Commits: 150},
+				{Email: "unlinked@example.com", Commits: 50},
+				{Email: "alias@example.com", Commits: 10},
+				{Login: "dependabot[bot]", Commits: 5},
+				{Commits: 8},
+				{Commits: 2},
+				{Email: "unused@example.com", Commits: 0},
+			},
+			counts:  map[string]int{"alice": 200, "unlinked@example.com": 200, "alias@example.com": 10, "dependabot[bot]": 5},
+			unknown: 10,
+		},
+		{
+			name: "unattributed counts", contributors: []clients.ContributorCommitCount{{Commits: 12}},
+			counts: map[string]int{}, unknown: 12,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			repo := &scut.ContributorCommitCounter{Counts: tt.contributors}
+			got, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := checker.ContributorAbsFacData{
+				ContributorCommitCounts: tt.contributors,
+				AuthorCommitCounts:      tt.counts, UnattributedCommits: tt.unknown,
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("attribution mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
 }
 
 func TestContributorAbsFacError(t *testing.T) {
-    t.Parallel()
-    wantErr := errors.New("sample unavailable")
-    repo := &scut.ContributorCommitCounter{
-        Sample: []clients.Commit{{Author: clients.User{Login: "alice@example.com"}}}, SampleErr: wantErr,
-    }
-    got, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
-    if !errors.Is(err, wantErr) { t.Errorf("error = %v, want wrapped %v", err, wantErr) }
-    if diff := cmp.Diff(checker.ContributorAbsFacData{}, got); diff != "" {
-        t.Errorf("failed collection returned partial data (-want +got):\n%s", diff)
-    }
-}
-
-func TestContributorAbsFacCommitClient(t *testing.T) {
-    t.Parallel()
-    repo := mockrepo.NewMockRepoClient(gomock.NewController(t))
-    repo.EXPECT().ListCommits().Return([]clients.Commit{{Author: clients.User{Login: "git-author@example.com"}}}, nil)
-    got, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
-    if err != nil { t.Fatal(err) }
-    if got.AuthorCommitCounts["git-author@example.com"] != 1 || !got.UsesCommitSample {
-        t.Errorf("unexpected commit-client email attribution: %+v", got)
-    }
+	t.Parallel()
+	wantErr := errors.New("contributor counts unavailable")
+	repo := &scut.ContributorCommitCounter{
+		Counts: []clients.ContributorCommitCount{{Login: "alice", Commits: 500}}, Err: wantErr,
+	}
+	got, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
+	if !errors.Is(err, wantErr) {
+		t.Errorf("error = %v, want wrapped %v", err, wantErr)
+	}
+	if diff := cmp.Diff(checker.ContributorAbsFacData{}, got); diff != "" {
+		t.Errorf("failed collection returned partial data (-want +got):\n%s", diff)
+	}
 }
 
 func TestContributorAbsFacUnsupportedClient(t *testing.T) {
-    t.Parallel()
-    repo := mockrepo.NewMockRepoClient(gomock.NewController(t))
-    repo.EXPECT().ListCommits().Return(nil, clients.ErrUnsupportedFeature)
-    _, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
-    if !errors.Is(err, clients.ErrUnsupportedFeature) { t.Errorf("error = %v, want unsupported", err) }
+	t.Parallel()
+	repo := mockrepo.NewMockRepoClient(gomock.NewController(t))
+	_, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
+	if !errors.Is(err, clients.ErrUnsupportedFeature) {
+		t.Errorf("error = %v, want unsupported without falling back to commit history", err)
+	}
+}
+
+func TestContributorAbsFacNegativeCount(t *testing.T) {
+	t.Parallel()
+	repo := &scut.ContributorCommitCounter{Counts: []clients.ContributorCommitCount{{Login: "alice", Commits: -1}}}
+	got, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
+	if err == nil {
+		t.Error("negative counts must fail")
+	}
+	if diff := cmp.Diff(checker.ContributorAbsFacData{}, got); diff != "" {
+		t.Errorf("failed collection returned partial data (-want +got):\n%s", diff)
+	}
 }

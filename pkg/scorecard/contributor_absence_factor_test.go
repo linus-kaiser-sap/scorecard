@@ -68,22 +68,23 @@ func TestContributorAbsFacAPIOnly(t *testing.T) {
 			}
 			got, err := runScorecard(t.Context(), repo, clients.HeadSHA, 3,
 				selected, selectedProbes, client, nil, nil, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			assertContributorScan(t, &got, sha, tt.tooLarge)
 			wantRequests := 3
-			if tt.tooLarge {
-				wantRequests++
-			}
 			if !tt.probeMode {
 				wantRequests++
-				if len(got.Config.Annotations) != 1 || len(got.Checks) != 1 || got.Checks[0].Score != 1 {
-					t.Errorf("annotations or scored check missing: %+v", got)
-				}
 			}
 			if requests.Load() != int32(wantRequests) {
 				t.Errorf("got %d API requests, want %d", requests.Load(), wantRequests)
+			}
+			if tt.tooLarge {
+				assertContributorAPIError(t, &got, err, tt.probeMode)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertContributorScan(t, &got, sha)
+			if !tt.probeMode && (len(got.Config.Annotations) != 1 || len(got.Checks) != 1 || got.Checks[0].Score != 1) {
+				t.Errorf("annotations or scored check missing: %+v", got)
 			}
 		})
 	}
@@ -101,23 +102,15 @@ func contributorScanTransport(t *testing.T, sha string, tooLarge bool) (contribu
 			body = `{"name":"repo","owner":{"login":"owner"},"default_branch":"main"}`
 		case "/graphql":
 			var request struct {
-				Query     string `json:"query"`
-				Variables struct {
-					Revision string `json:"sampleRevision"`
-					Size     int    `json:"samplePageSize"`
-				} `json:"variables"`
+				Query string `json:"query"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 				return nil, fmt.Errorf("decode request: %w", err)
 			}
 			if strings.Contains(request.Query, "history") {
-				if !tooLarge || request.Variables.Revision != sha || request.Variables.Size != 3 {
-					t.Errorf("unexpected or unbounded sample query: %+v", request)
-				}
-				body = `{"data":{"repository":{"object":{"history":{"nodes":[{"oid":"1","author":{"email":"a@example.com"}},{"oid":"2","author":{"email":"b@example.com"}},{"oid":"3","author":{"email":"c@example.com"}}],"pageInfo":{"endCursor":"3","hasNextPage":false}}}}}}`
-			} else {
-				body = fmt.Sprintf(`{"data":{"repository":{"object":{"oid":"%s"}}}}`, sha)
+				t.Error("contributor check must not query commit history, including after an API size-limit error")
 			}
+			body = fmt.Sprintf(`{"data":{"repository":{"object":{"oid":"%s"}}}}`, sha)
 		case "/repos/owner/repo/contributors":
 			if r.URL.Query().Get("anon") != "1" {
 				t.Error("anonymous authors were not requested")
@@ -142,24 +135,28 @@ func contributorScanTransport(t *testing.T, sha string, tooLarge bool) (contribu
 	return rt, &requests
 }
 
-func assertContributorScan(t *testing.T, got *Result, sha string, sampled bool) {
+func assertContributorScan(t *testing.T, got *Result, sha string) {
 	t.Helper()
 	if got.Repo.CommitSHA != sha || len(got.Findings) != 1 {
 		t.Fatalf("unexpected result: %+v", got)
 	}
-	total, source := "900", ""
-	if sampled {
-		total, source = "3", hasContributorAbsenceFactorAtLeastTwo.CommitSampleSource
-	}
 	f := &got.Findings[0]
 	if f.Values[hasContributorAbsenceFactorAtLeastTwo.FactorKey] != "2" ||
-		f.Values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey] != total ||
-		f.Values[hasContributorAbsenceFactorAtLeastTwo.ContributionSourceKey] != source ||
-		got.RawResults.ContributorAbsFacResults.UnattributedCommits != 0 ||
-		got.RawResults.ContributorAbsFacResults.UsesCommitSample != sampled {
+		f.Values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey] != "900" ||
+		got.RawResults.ContributorAbsFacResults.UnattributedCommits != 0 {
 		t.Errorf("unexpected count source: %+v", got)
 	}
-	if sampled && !strings.Contains(f.Message, "--commit-depth sample") {
-		t.Errorf("sample not disclosed: %s", f.Message)
+}
+
+func assertContributorAPIError(t *testing.T, got *Result, err error, probeMode bool) {
+	t.Helper()
+	if !probeMode {
+		if err != nil || len(got.Checks) != 1 || len(got.Findings) != 0 {
+			t.Fatalf("unexpected failed check: %+v, %v", got, err)
+		}
+		err = got.Checks[0].Error
+	}
+	if err == nil || !strings.Contains(err.Error(), "history or contributor list is too large") {
+		t.Errorf("expected original contributor API size-limit error, got %v", err)
 	}
 }

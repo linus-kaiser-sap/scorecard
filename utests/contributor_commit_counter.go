@@ -19,16 +19,8 @@ import "github.com/ossf/scorecard/v5/clients"
 // ContributorCommitCounter supplies historical counts without individual commit lookups.
 type ContributorCommitCounter struct {
 	clients.RepoClient
-	Err         error
-	SampleErr   error
-	Counts      []clients.ContributorCommitCount
-	Sample      []clients.Commit
-	SampleCalls int
-}
-
-func (c *ContributorCommitCounter) ListContributorCommits() ([]clients.Commit, error) {
-	c.SampleCalls++
-	return c.Sample, c.SampleErr
+	Err    error
+	Counts []clients.ContributorCommitCount
 }
 
 func (c *ContributorCommitCounter) ListContributorCommitCounts() ([]clients.ContributorCommitCount, error) {

@@ -15,7 +15,6 @@
 package githubrepo
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -42,11 +41,6 @@ func (client *Client) ListContributorCommitCounts() ([]clients.ContributorCommit
 		contributors, response, err := client.repoClient.Repositories.ListContributors(
 			client.ctx, client.repourl.owner, client.repourl.repo, opts)
 		if err != nil {
-			var apiError *github.ErrorResponse
-			if errors.As(err, &apiError) && apiError.Response != nil && apiError.Response.StatusCode == http.StatusForbidden &&
-				strings.Contains(strings.ToLower(apiError.Message), "history or contributor list is too large") {
-				return nil, fmt.Errorf("%w: %w", clients.ErrContributorCountsTooLarge, err)
-			}
 			return nil, fmt.Errorf("GitHub contributors API: %w", err)
 		}
 		if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusNoContent {

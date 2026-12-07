@@ -99,19 +99,18 @@ func TestListContributorCommitCountsPartialFailure(t *testing.T) {
 func TestListContributorCommitCountsResponses(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
-		name         string
-		body         string
-		link         string
-		status       int
-		wantError    bool
-		wantTooLarge bool
+		name      string
+		body      string
+		link      string
+		status    int
+		wantError bool
 	}{
 		{name: "empty repository", status: http.StatusNoContent},
 		{name: "empty list", status: http.StatusOK, body: `[]`},
 		{name: "negative count", status: http.StatusOK, body: `[{"contributions":-1}]`, wantError: true},
 		{name: "API failure", status: http.StatusInternalServerError, body: `{"message":"failed"}`, wantError: true},
 		{
-			name: "repository too large", status: http.StatusForbidden, wantError: true, wantTooLarge: true,
+			name: "repository too large", status: http.StatusForbidden, wantError: true,
 			body: `{"message":"The history or contributor list is too large to list contributors for this repository via the API."}`,
 		},
 		{name: "rate limit", status: http.StatusForbidden, body: `{"message":"API rate limit exceeded"}`, wantError: true},
@@ -139,9 +138,6 @@ func TestListContributorCommitCountsResponses(t *testing.T) {
 			got, err := client.ListContributorCommitCounts()
 			if (err != nil) != tt.wantError || len(got) != 0 {
 				t.Errorf("got %v, %v; want empty results and error=%t", got, err, tt.wantError)
-			}
-			if errors.Is(err, clients.ErrContributorCountsTooLarge) != tt.wantTooLarge {
-				t.Errorf("size-limit classification = %v, want %t", err, tt.wantTooLarge)
 			}
 		})
 	}
