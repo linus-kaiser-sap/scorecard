@@ -15,31 +15,69 @@
 package raw
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/ossf/scorecard/v5/checker"
+	"github.com/ossf/scorecard/v5/clients"
+	sce "github.com/ossf/scorecard/v5/errors"
 )
 
-// ContributorAbsFac groups commits by Git author email for Contributor-Absence-Factor.
+// ContributorAbsFac collects historical counts for Contributor-Absence-Factor.
 func ContributorAbsFac(c *checker.CheckRequest) (checker.ContributorAbsFacData, error) {
 	var result checker.ContributorAbsFacData
 
-	// ListCommits returns the history sample configured by the client's commit depth.
-	commits, err := c.RepoClient.ListCommits()
-	if err != nil {
-		return result, fmt.Errorf("listing commits: %w", err)
+	counter, supported := c.RepoClient.(clients.ContributorCommitCounter)
+	if !supported {
+		return result, fmt.Errorf("historical contributor counts: %w", clients.ErrUnsupportedFeature)
 	}
-	result.DefaultBranchCommits = commits
+	counts, err := counter.ListContributorCommitCounts()
+	var sampledCommits []clients.Commit
+	if errors.Is(err, clients.ErrContributorCountsTooLarge) {
+		counts, sampledCommits, err = contributorCommitSample(c.RepoClient)
+		result.UsesCommitSample = true
+	}
+	if err != nil {
+		return checker.ContributorAbsFacData{}, fmt.Errorf("collecting contributor counts: %w", err)
+	}
+	for _, contributor := range counts {
+		if contributor.Commits < 0 {
+			return result, sce.WithMessage(sce.ErrScorecardInternal, "negative contributor commit count")
+		}
+	}
+	result.ContributorCommitCounts = counts
+	result.DefaultBranchCommits = sampledCommits
 	result.AuthorCommitCounts = make(map[string]int)
-	for i := range commits {
-		author := &commits[i].Author
-		if author.Login == "" {
-			// A committer or PR author cannot substitute for a missing commit author.
-			result.UnattributedCommits++
+	for _, contributor := range counts {
+		if contributor.Commits == 0 {
+			continue
+		}
+		identity := contributor.Login
+		if identity == "" {
+			identity = contributor.Email
+		}
+		if identity == "" {
+			result.UnattributedCommits += contributor.Commits
 		} else {
-			result.AuthorCommitCounts[author.Login]++
+			result.AuthorCommitCounts[identity] += contributor.Commits
 		}
 	}
 
 	return result, nil
+}
+
+func contributorCommitSample(repo clients.RepoClient) ([]clients.ContributorCommitCount, []clients.Commit, error) {
+	sampler, supported := repo.(clients.ContributorCommitSampler)
+	if !supported {
+		return nil, nil, fmt.Errorf("commit sample fallback: %w", clients.ErrUnsupportedFeature)
+	}
+	commits, err := sampler.ListContributorCommits()
+	if err != nil {
+		return nil, nil, fmt.Errorf("sampling commit authors after contributor API size limit: %w", err)
+	}
+	counts := make([]clients.ContributorCommitCount, 0, len(commits))
+	for i := range commits {
+		counts = append(counts, clients.ContributorCommitCount{Email: commits[i].Author.Login, Commits: 1})
+	}
+	return counts, commits, nil
 }

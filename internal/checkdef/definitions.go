@@ -82,7 +82,7 @@ var ContributorAbsFac = define(
 	func(r *checker.RawResults, data checker.ContributorAbsFacData) { r.ContributorAbsFacResults = data },
 	probes.ContributorAbsFac,
 	evaluation.ContributorAbsFac,
-).supports(checker.CommitBased).experimental(checknames.ContributorAbsFac)
+).experimental(checknames.ContributorAbsFac)
 
 // Contributors is the Contributors check.
 var Contributors = define(

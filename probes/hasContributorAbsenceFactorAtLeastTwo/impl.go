@@ -33,12 +33,14 @@ import (
 var fs embed.FS
 
 const (
-	Probe                = "hasContributorAbsenceFactorAtLeastTwo"
-	FactorKey            = "contributorAbsenceFactor"
-	LowerBoundKey        = "contributorAbsenceFactorLowerBound"
-	UpperBoundKey        = "contributorAbsenceFactorUpperBound"
-	TotalCommitsKey      = "totalCommitsChecked"
-	maxContributorsShown = 5
+	Probe                 = "hasContributorAbsenceFactorAtLeastTwo"
+	FactorKey             = "contributorAbsenceFactor"
+	LowerBoundKey         = "contributorAbsenceFactorLowerBound"
+	UpperBoundKey         = "contributorAbsenceFactorUpperBound"
+	TotalCommitsKey       = "totalCommitsChecked"
+	ContributionSourceKey = "contributionSource"
+	CommitSampleSource    = "commit-sample"
+	maxContributorsShown  = 5
 )
 
 func init() {
@@ -58,11 +60,17 @@ func Run(raw *checker.RawResults) ([]finding.Finding, string, error) {
 		outcome = finding.OutcomeFalse
 	}
 	message, total := contributionSummary(r.AuthorCommitCounts, r.UnattributedCommits)
+	if r.UsesCommitSample {
+		message = "GitHub contributor API size limit; using a --commit-depth sample. " + message
+	}
 	f, err := finding.NewWith(fs, Probe, message, nil, outcome)
 	if err != nil {
 		return nil, Probe, fmt.Errorf("create finding: %w", err)
 	}
 	f = f.WithValue(TotalCommitsKey, strconv.Itoa(total))
+	if r.UsesCommitSample {
+		f = f.WithValue(ContributionSourceKey, CommitSampleSource)
+	}
 	if factor > 0 {
 		f = f.WithValue(FactorKey, strconv.Itoa(factor))
 	}

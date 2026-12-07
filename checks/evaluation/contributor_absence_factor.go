@@ -17,6 +17,7 @@ package evaluation
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/ossf/scorecard/v5/checker"
 	sce "github.com/ossf/scorecard/v5/errors"
@@ -30,6 +31,12 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 		return checker.CreateRuntimeErrorResult(name, sce.WithMessage(sce.ErrScorecardInternal, "invalid probe results"))
 	}
 	f := &findings[0]
+	source, hasSource := f.Values[hasContributorAbsenceFactorAtLeastTwo.ContributionSourceKey]
+	sampled := source == hasContributorAbsenceFactorAtLeastTwo.CommitSampleSource
+	if hasSource && !sampled {
+		err := sce.WithMessage(sce.ErrScorecardInternal, "invalid contribution source")
+		return checker.CreateRuntimeErrorResult(name, err)
+	}
 	switch f.Outcome {
 	case finding.OutcomeTrue, finding.OutcomeFalse, finding.OutcomeNotAvailable:
 	default:
@@ -44,8 +51,12 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 			return checker.CreateRuntimeErrorResult(name, sce.WithMessage(sce.ErrScorecardInternal, "invalid commit count"))
 		}
 	}
+	valueCount := len(f.Values)
+	if sampled {
+		valueCount--
+	}
 	if f.Outcome == finding.OutcomeNotAvailable &&
-		(len(f.Values) == 0 || (hasTotal && len(f.Values) == 1 && total == 0)) {
+		(valueCount == 0 || (hasTotal && valueCount == 1 && total == 0)) {
 		checker.LogFinding(dl, f, checker.DetailWarn)
 		return checker.CreateInconclusiveResult(name, f.Message)
 	}
@@ -61,6 +72,10 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 		return checker.CreateRuntimeErrorResult(name, e)
 	}
 	reason := contributorAbsenceReason(lower, upper, total, hasTotal)
+	if sampled {
+		reason = strings.ReplaceAll(reason, " historical ", " sampled ") +
+			"; GitHub contributor API size limit, using --commit-depth sample"
+	}
 	score := contributorAbsenceFactorScore(lower)
 	// Scores increase monotonically, so equal endpoint scores cover every
 	// possible factor between the bounds.
@@ -88,13 +103,13 @@ func contributorAbsenceReason(lower, upper, total int, hasTotal bool) string {
 		unit = "commit"
 	}
 	if lower != upper {
-		return fmt.Sprintf("Between %d and %d contributors account for at least 50%% of the last %d %s",
+		return fmt.Sprintf("Between %d and %d contributors account for at least 50%% of %d historical %s",
 			lower, upper, total, unit)
 	}
 	if lower == 1 {
-		return fmt.Sprintf("1 contributor is responsible for at least 50%% of the last %d %s", total, unit)
+		return fmt.Sprintf("1 contributor is responsible for at least 50%% of %d historical %s", total, unit)
 	}
-	return fmt.Sprintf("%d contributors are responsible for at least 50%% of the last %d %s", lower, total, unit)
+	return fmt.Sprintf("%d contributors are responsible for at least 50%% of %d historical %s", lower, total, unit)
 }
 
 func contributorAbsenceFactorBounds(values map[string]string) (int, int, bool) {

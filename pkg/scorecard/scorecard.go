@@ -36,10 +36,12 @@ import (
 	"github.com/ossf/scorecard/v5/config"
 	sce "github.com/ossf/scorecard/v5/errors"
 	"github.com/ossf/scorecard/v5/finding"
+	"github.com/ossf/scorecard/v5/internal/checknames"
 	"github.com/ossf/scorecard/v5/internal/packageclient"
 	proberegistration "github.com/ossf/scorecard/v5/internal/probes"
 	sclog "github.com/ossf/scorecard/v5/log"
 	"github.com/ossf/scorecard/v5/policy"
+	"github.com/ossf/scorecard/v5/probes/hasContributorAbsenceFactorAtLeastTwo"
 )
 
 // errEmptyRepository indicates the repository is empty.
@@ -97,6 +99,14 @@ func runScorecard(ctx context.Context,
 	vulnsClient clients.VulnerabilitiesClient,
 	projectClient packageclient.ProjectPackageClient,
 ) (Result, error) {
+	_, historicalCheck := checksToRun[checknames.ContributorAbsFac]
+	historicalOnly := len(probesToRun) == 1 && probesToRun[0] == hasContributorAbsenceFactorAtLeastTwo.Probe
+	if len(probesToRun) == 0 {
+		historicalOnly = historicalCheck && len(checksToRun) == 1
+	}
+	if client, ok := repoClient.(*githubrepo.Client); ok && historicalOnly {
+		repoClient = client.ForContributorCounts()
+	}
 	if err := repoClient.InitRepo(repo, commitSHA, commitDepth); err != nil {
 		// No need to call sce.WithMessage() since InitRepo will do that for us.
 		//nolint:wrapcheck

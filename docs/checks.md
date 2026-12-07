@@ -261,13 +261,26 @@ puppet](https://en.wikipedia.org/wiki/Sock_puppet_account)" account).
 
 Risk: `Medium` (reduced ability to address security issues when main contributors are unavailable)
 
-This experimental check measures contribution concentration using Git author emails.
-Enable it by setting `SCORECARD_EXPERIMENTAL=1`. It uses the configured
-`--commit-depth` sample, which defaults to 1,000 commits. It also supports scanning
-a specific commit with `--commit`, but does not run on local directories.
+This experimental check measures historical contribution concentration using
+GitHub's cached repository contributor counts. Enable it with
+`SCORECARD_EXPERIMENTAL=1`. All contributor pages are retrieved, including
+anonymous authors (`anon=1`), without individual commit or profile lookups.
+The denominator is the sum of these contribution counts, rather than the
+separate commit total displayed on the repository page.
+When run alone, the check and its probe use APIs for revision metadata and
+annotations without fetching commit history or downloading a checkout.
+This check supports GitHub at HEAD only and does not support a selected
+`--commit` or local directories. Normally it does not use `--commit-depth`.
+GitHub refuses the contributor endpoint for some large repositories, including
+Linux. On that specific API size-limit error, the check falls back to a bounded
+commit sample controlled by `--commit-depth` (default: 1,000). This fallback
+requests only revisions and Git author emails, without a checkout or PR lookups.
+The reason and details explicitly identify the sample, and the finding records
+`contributionSource: commit-sample`. The sampled score measures recent activity
+rather than historical concentration. Other API failures remain runtime errors.
 
 The contributor absence factor is the smallest number of authors responsible
-for at least 50% of the collected commits. Exactly 50% is sufficient.
+for at least 50% of the historical commits reported by the API. Exactly 50% is sufficient.
 
 | Contributor absence factor | Score |
 | --- | --- |
@@ -277,14 +290,14 @@ for at least 50% of the collected commits. Exactly 50% is sufficient.
 | 4 | 8 |
 | 5 or more | 10 |
 
-Commits without an author email are unattributed. These commits remain in the
+Counts with neither an account login nor an author email are unattributed. These commits remain in the
 total and are assumed to belong to one person, separate from every identified
 contributor. This gives the lowest
 possible factor under that assumption, and the check returns its score.
-A sample containing only unattributed commits has factor 1 and score 0.
-An empty commit sample produces an inconclusive result.
+Data containing only unattributed commits has factor 1 and score 0.
+An empty contributor list produces an inconclusive result.
 Repository API failures produce a runtime error.
-Bot author emails count normally.
+Bot contributors count normally.
 
 For example, four commits from A, two from B, two from C, and two unattributed
 commits give factor 2 and score 1. Three commits from A, one each from B to F,
@@ -303,13 +316,14 @@ If more are needed, the details note that
 only the top five are shown; this display limit does not change the factor or score.
 Contributor names are never guessed. Details remain visible for inconclusive results.
 
-Authors are identified by the email recorded in each Git commit across repository
-clients; a linked hosting account is not required. Different email addresses
-count separately even when they belong to the same person; `.mailmap` aliases
-are not resolved. Squash merges collapse contributions into one commit.
-The commit-depth sample may
-cover different time periods in different projects. Commit counts approximate
-activity and do not establish shared review or maintenance responsibility.
+GitHub groups linked authors by account login; anonymous authors are identified
+by the email returned by the API. Different anonymous email addresses count
+separately; `.mailmap` aliases are not resolved by Scorecard. GitHub's account
+association limits can cause authors to appear as anonymous even when they have
+accounts. API results are cached and may lag recent commits.
+Historical counts can include contributors who are no longer active, and
+squash merges collapse contributions. These counts approximate past activity
+and do not establish current shared review or maintenance responsibility.
  
 
 **Remediation steps**
