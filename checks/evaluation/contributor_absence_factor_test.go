@@ -34,7 +34,7 @@ func TestContributorAbsFacSampled(t *testing.T) {
 			f := factorFinding(finding.OutcomeTrue, "2")
 			f.Values[hasContributorAbsenceFactorAtLeastTwo.ContributionSourceKey] = hasContributorAbsenceFactorAtLeastTwo.CommitSampleSource
 			f.Values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey] = "3"
-			f.Message = "GitHub contributor API size limit; using a --commit-depth sample. No commits checked"
+			f.Message = "Using a --commit-depth sample. No commits checked"
 			if empty {
 				f.Outcome = finding.OutcomeNotAvailable
 				f.Values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey] = "0"
@@ -49,7 +49,7 @@ func TestContributorAbsFacSampled(t *testing.T) {
 				if got.Score != checker.InconclusiveResultScore || got.Reason != f.Message {
 					t.Errorf("unexpected empty sample: %+v", got)
 				}
-			} else if got.Score != 1 || !strings.Contains(got.Reason, "3 sampled commits") || !strings.Contains(got.Reason, "--commit-depth sample") {
+			} else if got.Score != 1 || !strings.Contains(got.Reason, "3 sampled commits") {
 				t.Errorf("sample source not reflected in score and reason: %+v", got)
 			}
 		})

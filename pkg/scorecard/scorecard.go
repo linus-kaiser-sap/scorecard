@@ -99,12 +99,12 @@ func runScorecard(ctx context.Context,
 	vulnsClient clients.VulnerabilitiesClient,
 	projectClient packageclient.ProjectPackageClient,
 ) (Result, error) {
-	_, historicalCheck := checksToRun[checknames.ContributorAbsFac]
-	historicalOnly := len(probesToRun) == 1 && probesToRun[0] == hasContributorAbsenceFactorAtLeastTwo.Probe
+	_, contributorCheck := checksToRun[checknames.ContributorAbsFac]
+	contributorOnly := len(probesToRun) == 1 && probesToRun[0] == hasContributorAbsenceFactorAtLeastTwo.Probe
 	if len(probesToRun) == 0 {
-		historicalOnly = historicalCheck && len(checksToRun) == 1
+		contributorOnly = contributorCheck && len(checksToRun) == 1
 	}
-	if client, ok := repoClient.(*githubrepo.Client); ok && historicalOnly {
+	if client, ok := repoClient.(*githubrepo.Client); ok && contributorOnly {
 		repoClient = client.ForContributorCounts()
 	}
 	if err := repoClient.InitRepo(repo, commitSHA, commitDepth); err != nil {

@@ -61,7 +61,7 @@ func Run(raw *checker.RawResults) ([]finding.Finding, string, error) {
 	}
 	message, total := contributionSummary(r.AuthorCommitCounts, r.UnattributedCommits)
 	if r.UsesCommitSample {
-		message = "GitHub contributor API size limit; using a --commit-depth sample. " + message
+		message = "Using a --commit-depth sample. " + message
 	}
 	f, err := finding.NewWith(fs, Probe, message, nil, outcome)
 	if err != nil {

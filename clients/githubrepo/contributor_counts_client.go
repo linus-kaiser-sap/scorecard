@@ -33,7 +33,7 @@ type contributorCountsClient struct {
 	ref string
 }
 
-// ForContributorCounts returns a client for running only the historical contributor
+// ForContributorCounts returns a client for running only the contributor
 // check or its probe. ListCommits on this view supplies only the scanned revision.
 func (client *Client) ForContributorCounts() clients.RepoClient {
 	return &contributorCountsClient{Client: client}

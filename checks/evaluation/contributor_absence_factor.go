@@ -73,8 +73,7 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 	}
 	reason := contributorAbsenceReason(lower, upper, total, hasTotal)
 	if sampled {
-		reason = strings.ReplaceAll(reason, " historical ", " sampled ") +
-			"; GitHub contributor API size limit, using --commit-depth sample"
+		reason = strings.ReplaceAll(reason, " historical ", " sampled ")
 	}
 	score := contributorAbsenceFactorScore(lower)
 	// Scores increase monotonically, so equal endpoint scores cover every

@@ -160,19 +160,17 @@ const (
 	LicenseAttributionTypeHeuristics LicenseAttributionType = "builtinHeuristics"
 )
 
-// ContributorAbsFacData contains historical contributor counts.
+// ContributorAbsFacData contains commit author attribution for contribution counts.
 // Commit counts approximate activity rather than current maintenance responsibility.
 type ContributorAbsFacData struct {
-	// AuthorCommitCounts counts commits by hosting login or unlinked author email.
+	// AuthorCommitCounts counts commits by Git author email.
 	AuthorCommitCounts      map[string]int
 	ContributorCommitCounts []clients.ContributorCommitCount
-	// DefaultBranchCommits is retained for callers supplying individual commit data.
-	// The collector populates it only when using the commit sample fallback.
+	// DefaultBranchCommits contains the configured sample used by the email collector.
 	DefaultBranchCommits []clients.Commit
-	// UnattributedCommits counts commits without either an account login or author email.
+	// UnattributedCommits counts commits without an author email.
 	UnattributedCommits int
-	// UsesCommitSample is true when the host's aggregate API size limit caused
-	// collection to fall back to the configured commit-depth sample.
+	// UsesCommitSample identifies counts taken from the configured commit-depth sample.
 	UsesCommitSample bool
 }
 
