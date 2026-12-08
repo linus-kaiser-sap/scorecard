@@ -61,12 +61,21 @@ func ContributorAbsFac(name string, findings []finding.Finding, dl checker.Detai
 		return checker.CreateRuntimeErrorResult(name, e)
 	}
 	reason := contributorAbsenceReason(lower, upper, total, hasTotal)
+	truncated := f.Values[hasContributorAbsenceFactorAtLeastTwo.TruncatedKey] == "true"
+	if truncated && lower != upper {
+		reason = fmt.Sprintf("At least %d contributors are needed to account for at least 50%% of %d historical commits",
+			lower, total)
+	}
 	score := contributorAbsenceFactorScore(lower)
 	// Scores increase monotonically, so equal endpoint scores cover every
 	// possible factor between the bounds.
 	if score != contributorAbsenceFactorScore(upper) {
 		checker.LogFinding(dl, f, checker.DetailWarn)
-		return checker.CreateInconclusiveResult(name, reason+"; missing author identities could change the score")
+		uncertainty := "; missing author identities could change the score"
+		if truncated {
+			uncertainty = "; unreturned contributor counts could change the score"
+		}
+		return checker.CreateInconclusiveResult(name, reason+uncertainty)
 	}
 	level := checker.DetailWarn
 	if score == checker.MaxResultScore {

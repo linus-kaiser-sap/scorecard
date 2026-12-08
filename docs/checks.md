@@ -263,10 +263,11 @@ Risk: `Medium` (reduced ability to address security issues when main contributor
 
 This experimental check measures historical contribution concentration using
 GitHub's cached repository contributor counts. Enable it with
-`SCORECARD_EXPERIMENTAL=1`. All contributor pages are retrieved, including
-anonymous authors (`anon=1`), without individual commit or profile lookups.
-The denominator is the sum of these contribution counts, rather than the
-separate commit total displayed on the repository page.
+`SCORECARD_EXPERIMENTAL=1`. Only the first five contributors are requested
+(`per_page=5`, `anon=1`), without following later pages or fetching profiles.
+The denominator is the default branch's commit count, obtained through
+GraphQL's `defaultBranchRef.target.history.totalCount`. Individual commits
+are not fetched to calculate this count.
 When run alone, the check and its probe use APIs for revision metadata and
 annotations without fetching commit history or downloading a checkout.
 This check supports GitHub at HEAD only and does not support a selected
@@ -274,8 +275,11 @@ This check supports GitHub at HEAD only and does not support a selected
 API failures, including GitHub's size-limit response for large repositories
 such as Linux, produce runtime errors.
 
-The contributor absence factor is the smallest number of authors responsible
-for at least 50% of the historical commits reported by the API. Exactly 50% is sufficient.
+The contributor absence factor is the smallest number of contributors whose
+reported counts cover at least 50% of the default branch's commits. Exactly
+50% is sufficient. The first five can determine factors 1 through 5 exactly.
+If more than five are needed, the check reports a lower bound and scores 10
+without fetching the remaining contributors.
 
 | Contributor absence factor | Score |
 | --- | --- |
@@ -298,7 +302,10 @@ For example, four commits from A, two from B, two from C, and two unattributed
 commits give factor 2 and score 1. Three commits from A, one each from B to F,
 and two unattributed commits also give factor 2 and score 1: A and the assumed
 unattributed person account for exactly five of ten commits. The finding
-reports the factor used for scoring as contributorAbsenceFactor.
+reports an exact factor as contributorAbsenceFactor. When only a bound is
+known, it reports contributorAbsenceFactorLowerBound and
+contributorAbsenceFactorUpperBound instead. contributorsTruncated is true
+when the API indicates that additional contributor pages exist.
 
 The reason states how many contributors account for at least 50% of the checked
 commits. Details list the smallest group of contributors whose
@@ -308,7 +315,8 @@ Unattributed commits appear as one contributor labeled "total unattributed: N",
 sorted by their combined count and included in the displayed group's commit sum.
 At most five contributors are listed, including the unattributed contributor.
 If more are needed, the details note that
-only the top five are shown; this display limit does not change the factor or score.
+only the returned contributors are shown. The score is inconclusive when
+the available count bounds span different scores.
 Contributor names are never guessed. Details remain visible for inconclusive results.
 
 GitHub groups linked authors by account login; anonymous authors are identified
@@ -316,6 +324,9 @@ by the email returned by the API. Different anonymous email addresses count
 separately; `.mailmap` aliases are not resolved by Scorecard. GitHub's account
 association limits can cause authors to appear as anonymous even when they have
 accounts. API results are cached and may lag recent commits.
+Contributor counts and the GraphQL total come from separate APIs and can
+differ in cache freshness and commit accounting. Counts exceeding the total,
+or a complete contributor list that cannot cover half the total, are errors.
 Historical counts can include contributors who are no longer active, and
 squash merges collapse contributions. These counts approximate past activity
 and do not establish current shared review or maintenance responsibility.

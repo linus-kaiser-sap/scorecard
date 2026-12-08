@@ -23,7 +23,15 @@ type ContributorCommitCount struct {
 	Commits int
 }
 
+// ContributorCommitSummary pairs the leading contributor counts with the
+// default branch's complete commit count. Truncated means more contributors exist.
+type ContributorCommitSummary struct {
+	Contributors []ContributorCommitCount
+	TotalCommits int
+	Truncated    bool
+}
+
 // ContributorCommitCounter is implemented by clients with historical contributor counts.
 type ContributorCommitCounter interface {
-	ListContributorCommitCounts() ([]ContributorCommitCount, error)
+	GetContributorCommitSummary() (ContributorCommitSummary, error)
 }

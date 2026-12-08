@@ -16,6 +16,7 @@ package raw
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -64,7 +65,12 @@ func TestContributorAbsFac(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			total := tt.unknown
+			for _, count := range tt.counts {
+				total += count
+			}
 			want := checker.ContributorAbsFacData{
+				TotalCommits:            &total,
 				ContributorCommitCounts: tt.contributors,
 				AuthorCommitCounts:      tt.counts, UnattributedCommits: tt.unknown,
 			}
@@ -108,5 +114,29 @@ func TestContributorAbsFacNegativeCount(t *testing.T) {
 	}
 	if diff := cmp.Diff(checker.ContributorAbsFacData{}, got); diff != "" {
 		t.Errorf("failed collection returned partial data (-want +got):\n%s", diff)
+	}
+}
+
+func TestContributorAbsFacIndependentTotal(t *testing.T) {
+	t.Parallel()
+	for _, total := range []int{-1, 9, 1000} {
+		t.Run(strconv.Itoa(total), func(t *testing.T) {
+			t.Parallel()
+			repo := &scut.ContributorCommitCounter{
+				Counts:       []clients.ContributorCommitCount{{Login: "alice", Commits: 10}},
+				TotalCommits: &total, Truncated: true,
+			}
+			got, err := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo})
+			if total < 10 {
+				if err == nil {
+					t.Error("inconsistent total must fail")
+				}
+				if diff := cmp.Diff(checker.ContributorAbsFacData{}, got); diff != "" {
+					t.Errorf("partial data on failure: %s", diff)
+				}
+			} else if err != nil || got.TotalCommits == nil || *got.TotalCommits != total || !got.Truncated {
+				t.Errorf("independent total not preserved: %+v, %v", got, err)
+			}
+		})
 	}
 }

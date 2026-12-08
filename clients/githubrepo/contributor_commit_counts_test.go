@@ -18,7 +18,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -34,13 +33,13 @@ func TestListContributorCommitCounts(t *testing.T) {
 	rt := historyRoundTripper(func(r *http.Request) (*http.Response, error) {
 		requests++
 		if r.URL.Path != "/repos/owner/repo/contributors" || r.URL.Query().Get("anon") != "1" ||
-			r.URL.Query().Get("per_page") != "100" || r.URL.Query().Get("page") != strconv.Itoa(requests) {
+			r.URL.Query().Get("per_page") != "5" || r.URL.Query().Get("page") != "1" {
 			t.Errorf("unexpected request: %s", r.URL)
 		}
 		response := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}
 		switch requests {
 		case 1:
-			response.Body = io.NopCloser(strings.NewReader(`[{"login":"alice","contributions":500}]`))
+			response.Body = io.NopCloser(strings.NewReader(`[{"login":"alice","contributions":500},{"email":"unlinked@example.com","contributions":300},{"contributions":2}]`))
 			response.Header.Set("Link", `<https://api.github.com/repos/owner/repo/contributors?anon=1&per_page=100&page=2>; rel="next"`)
 		case 2:
 			response.Body = io.NopCloser(strings.NewReader(`[{"email":"unlinked@example.com","contributions":300},{"contributions":2}]`))
@@ -65,34 +64,8 @@ func TestListContributorCommitCounts(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("counts mismatch (-want +got):\n%s", diff)
 	}
-	if requests != 2 {
-		t.Errorf("got %d requests, want 2 with no profile lookups", requests)
-	}
-}
-
-func TestListContributorCommitCountsPartialFailure(t *testing.T) {
-	t.Parallel()
-	requests := 0
-	rt := historyRoundTripper(func(*http.Request) (*http.Response, error) {
-		requests++
-		response := &http.Response{
-			StatusCode: http.StatusInternalServerError, Header: make(http.Header),
-			Body: io.NopCloser(strings.NewReader(`{"message":"failed"}`)),
-		}
-		if requests == 1 {
-			response.StatusCode = http.StatusOK
-			response.Body = io.NopCloser(strings.NewReader(`[{"login":"alice","contributions":500}]`))
-			response.Header.Set("Link", `<https://api.github.com/repos/owner/repo/contributors?page=2>; rel="next"`)
-		}
-		return response, nil
-	})
-	client := &Client{
-		ctx: t.Context(), repourl: &Repo{commitSHA: clients.HeadSHA},
-		repoClient: github.NewClient(&http.Client{Transport: rt}),
-	}
-	got, err := client.ListContributorCommitCounts()
-	if err == nil || got != nil || requests != 2 {
-		t.Errorf("got %v, %v after %d requests; want no partial counts on page-two failure", got, err, requests)
+	if requests != 1 {
+		t.Errorf("got %d requests, want only the first page and no profile lookups", requests)
 	}
 }
 
@@ -117,7 +90,7 @@ func TestListContributorCommitCountsResponses(t *testing.T) {
 		{name: "permissions", status: http.StatusForbidden, body: `{"message":"Resource not accessible by integration"}`, wantError: true},
 		{name: "pending data", status: http.StatusAccepted, body: `[]`, wantError: true},
 		{
-			name: "repeated page", status: http.StatusOK, body: `[]`, wantError: true,
+			name: "invalid next-page metadata", status: http.StatusOK, body: `[]`, wantError: true,
 			link: `<https://api.github.com/repos/owner/repo/contributors?page=1>; rel="next"`,
 		},
 	} {

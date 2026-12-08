@@ -21,14 +21,20 @@ motivation: >
 implementation: >
   Sorts author commit counts in descending order and finds the smallest number of authors
   responsible for at least 50% of the collected commits. Exactly 50% is sufficient.
-  Uses all pages of GitHub's cached historical contributor counts, including anonymous authors.
+  Uses only the first five of GitHub's cached contributor counts, including anonymous authors.
   Identifies linked contributors by account login and anonymous authors by email.
-  The denominator is the sum of the returned contribution counts.
+  The denominator is the default branch's full history.totalCount, obtained through GraphQL.
+  No later contributor pages or individual commits are fetched. Factors up to five
+  are exact when the returned counts cover half of the total. Otherwise, a truncated
+  response produces contributorAbsenceFactorLowerBound and contributorAbsenceFactorUpperBound.
+  A lower bound of five or more scores 10. Bounds spanning different scores are inconclusive.
+  contributorsTruncated records whether additional API pages exist.
   Contributor API failures, including repository size limits, produce runtime errors.
   Includes unattributed commits in the total. All unattributed commits are assumed
   to belong to one person, separate from every identified contributor. This gives the
   lowest possible factor under that assumption. Data containing only unattributed
-  commits has factor 1. Reports the factor used for scoring as contributorAbsenceFactor.
+  commits has factor 1 when its count covers half of the total.
+  Exact factors are reported as contributorAbsenceFactor.
   Finding messages list the smallest group of contributors whose combined
   commits reach at least 50% of the checked total, ordered by descending count and alphabetically
   for ties. Unattributed commits appear as one contributor labeled "total unattributed: N",
@@ -47,7 +53,7 @@ outcome:
   - If the worst-case factor is at least two, the probe returns one OutcomeTrue.
   - If the factor is one, the probe returns one OutcomeFalse with contributorAbsenceFactor set to 1.
   - If no commits are available, the probe returns one OutcomeNotAvailable.
-  - Findings report contributorAbsenceFactor for every nonempty contributor count collection.
+  - Findings report an exact contributorAbsenceFactor or its lower and upper bounds.
 remediation:
   onOutcome: False
   effort: High

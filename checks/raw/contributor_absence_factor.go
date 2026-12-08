@@ -29,19 +29,31 @@ func ContributorAbsFac(c *checker.CheckRequest) (checker.ContributorAbsFacData, 
 		err := fmt.Errorf("historical contributor counts: %w", clients.ErrUnsupportedFeature)
 		return checker.ContributorAbsFacData{}, err
 	}
-	counts, err := counter.ListContributorCommitCounts()
+	summary, err := counter.GetContributorCommitSummary()
 	if err != nil {
 		return checker.ContributorAbsFacData{}, fmt.Errorf("collecting contributor counts: %w", err)
 	}
+	if summary.TotalCommits < 0 {
+		return checker.ContributorAbsFacData{}, sce.WithMessage(sce.ErrScorecardInternal, "negative total commit count")
+	}
+	counts := summary.Contributors
+	remaining := summary.TotalCommits
 	for _, contributor := range counts {
 		if contributor.Commits < 0 {
 			err := sce.WithMessage(sce.ErrScorecardInternal, "negative contributor commit count")
 			return checker.ContributorAbsFacData{}, err
 		}
+		if contributor.Commits > remaining {
+			err := sce.WithMessage(sce.ErrScorecardInternal, "contributor counts exceed total commits")
+			return checker.ContributorAbsFacData{}, err
+		}
+		remaining -= contributor.Commits
 	}
 	result := checker.ContributorAbsFacData{
 		ContributorCommitCounts: counts,
 		AuthorCommitCounts:      make(map[string]int),
+		TotalCommits:            &summary.TotalCommits,
+		Truncated:               summary.Truncated,
 	}
 	for _, contributor := range counts {
 		if contributor.Commits == 0 {

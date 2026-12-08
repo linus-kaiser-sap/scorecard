@@ -288,3 +288,42 @@ func sumContributorCounts(counts map[string]int) int {
 	}
 	return total
 }
+
+//nolint:paralleltest // subtests share the experimental environment
+func TestContributorAbsFacTopFive(t *testing.T) {
+	t.Setenv("SCORECARD_EXPERIMENTAL", "1")
+	for _, tt := range []struct {
+		name   string
+		factor string
+		counts []int
+		score  int
+	}{
+		{name: "factor one", counts: []int{500, 100, 90, 80, 70}, factor: "1", score: 0},
+		{name: "factor two", counts: []int{400, 200, 100, 90, 80}, factor: "2", score: 1},
+		{name: "factor three", counts: []int{200, 150, 150, 100, 90}, factor: "3", score: 4},
+		{name: "factor four", counts: []int{150, 140, 130, 100, 90}, factor: "4", score: 8},
+		{name: "factor five", counts: []int{110, 100, 100, 100, 90}, factor: "5", score: 10},
+		{name: "greater than five", counts: []int{100, 90, 80, 70, 60}, score: 10},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			total := 1000
+			counts := make([]clients.ContributorCommitCount, len(tt.counts))
+			for i, count := range tt.counts {
+				counts[i] = clients.ContributorCommitCount{Login: strconv.Itoa(i), Commits: count}
+			}
+			repo := &scut.ContributorCommitCounter{Counts: counts, TotalCommits: &total, Truncated: true}
+			got := ContributorAbsFac(&checker.CheckRequest{RepoClient: repo, Dlogger: &scut.TestDetailLogger{}})
+			if got.Error != nil || got.Score != tt.score || len(got.Findings) != 1 {
+				t.Fatalf("unexpected score using independent total: %+v, want %d", got, tt.score)
+			}
+			values := got.Findings[0].Values
+			if values[hasContributorAbsenceFactorAtLeastTwo.FactorKey] != tt.factor ||
+				values[hasContributorAbsenceFactorAtLeastTwo.TotalCommitsKey] != "1000" {
+				t.Errorf("unexpected finding values: %v", values)
+			}
+			if tt.factor == "" && values[hasContributorAbsenceFactorAtLeastTwo.LowerBoundKey] != "6" {
+				t.Errorf("factor above five must be a bound: %v", values)
+			}
+		})
+	}
+}

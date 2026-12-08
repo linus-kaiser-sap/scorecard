@@ -164,10 +164,15 @@ const (
 // Commit counts approximate activity rather than current maintenance responsibility.
 type ContributorAbsFacData struct {
 	// AuthorCommitCounts counts commits by hosting login or unlinked author email.
-	AuthorCommitCounts      map[string]int
+	AuthorCommitCounts map[string]int
+	// TotalCommits is the independently collected default-branch commit count.
+	// Nil preserves support for callers supplying a complete contributor list.
+	TotalCommits            *int
 	ContributorCommitCounts []clients.ContributorCommitCount
 	// UnattributedCommits counts commits without an account login or author email.
 	UnattributedCommits int
+	// Truncated is true when only the leading contributors were returned.
+	Truncated bool
 }
 
 // license details.
